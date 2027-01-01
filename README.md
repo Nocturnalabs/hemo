@@ -22,7 +22,7 @@ Code goes in, blood flows, MP4 comes out.
 | **License** | [MIT](LICENSE), free to use and change |
 | **Way of life** | Every frame is a function of its number |
 | **Allergies** | Rendering through a browser or GPU; it draws every shape and letter itself |
-| **Pulse** | A 15-second 720p video renders in about 5 seconds[^1] |
+| **Pulse** | A 15-second 720p video renders in about 3 seconds[^1] |
 
 ## Organs
 

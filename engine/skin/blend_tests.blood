@@ -1,0 +1,81 @@
+namespace hemo
+
+/// Fills a row with `ink` over a colorful background, eight pixels at a time where it can, and checks every
+/// pixel against the formula worked out by itself.
+priv fn row_matches(ink: Ink, w: u64, from: u64, to: u64) -> bool {
+    let pixels: Vec<u8> = []
+    for i in 0..w * 3 * 4 { pixels.push(if i % 4 == 3 { 255 } else { ((i * 37) % 256).to_u8() }) }
+    let before = pixels.clone()
+    let mask: Vec<f32> = Vec.filled(w, 0.0)
+    // Empty, faint, half and full pixels, with a long full stretch in the middle.
+    for x in from..to { mask[x] = if x % 11 == 3 { 0.0 } else if x % 7 == 2 { 0.001 } else if x % 5 == 1 { 0.37 } else { 1.0 } }
+    for x in from + (to - from) / 3..from + (to - from) * 2 / 3 { mask[x] = 1.0 }
+    let covers = mask.clone()
+    blend_row(mut pixels, mut mask, 0, w, 1, from, to, ink)
+    for y in 0..3u64 {
+        for x in 0..w {
+            let i = (y * w + x) * 4
+            let p = ink.mat.apply(pt(x.to_f32() + 0.5, 1.5))
+            let c = paint_at(ink.paint, p.x, p.y)
+            let a = covers[x] * c.a * ink.alpha
+            let keep: f32 = if ink.add { 1.0 } else { 1.0 - a }
+            let drawn = y == 1 && covers[x] >= 0.002 && a > 0.0
+            let over = [c.r, c.g, c.b]
+            for k in 0..3u64 {
+                let want = if drawn { blend_byte(before[i + k], over[k], a, keep) } else { before[i + k] }
+                if pixels[i + k] != want { return false }
+            }
+            if pixels[i + 3] != 255 { return false }
+        }
+    }
+    for left in mask { if left != 0.0 { return false } }
+    true
+}
+
+test "eight pixels at a time give the same colors as one by one" {
+    let warm = Color { r: 0.9, g: 0.4, b: 0.1, a: 1.0 }
+    let cool = Color { r: 0.05, g: 0.3, b: 0.8, a: 0.35 }
+    let paints: Vec<Paint> = [
+        .Solid(warm),
+        .Solid(cool),
+        .Linear { from: pt(3.0, -2.0), to: pt(31.0, 9.0), a: warm, b: cool },
+        .Linear { from: pt(5.0, 5.0), to: pt(5.0, 5.0), a: warm, b: cool },
+        .Radial { center: pt(17.3, 2.1), radius: 14.7, a: cool, b: warm },
+        .Radial { center: pt(8.0, 1.0), radius: 0.0, a: cool, b: warm },
+    ]
+    let turned = Mat { a: 0.8, b: 0.3, c: -0.4, d: 1.1, e: 2.5, f: -1.25 }
+    for paint in paints {
+        for mat in [Mat {}, turned] {
+            for alpha in [1.0f32, 0.6, 0.0] {
+                for add in [false, true] {
+                    let ink = Ink { paint, mat, alpha, add }
+                    // Widths that do and do not divide by eight, and shapes that touch neither edge, one or both.
+                    for (w, from, to) in [(40u64, 0u64, 40u64), (43, 0, 43), (43, 5, 39), (43, 37, 43), (5, 1, 4)] {
+                        assert row_matches(ink, w, from, to)
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn target(mut c: Canvas, paint: Paint) {
+    c.fill(Path.circle(30.0, 22.0, 15.0), paint)
+    c.stroke(Path.circle(30.0, 22.0, 19.0), 3.0, paint)
+}
+
+test "shapes leave nothing behind for the next one" {
+    let used = Canvas.new(61, 47)
+    let paint: Paint = .Solid(Color { r: 1.0, g: 0.5, b: 0.2, a: 0.7 })
+    // Over every edge, a hairline, a stroke whose pieces overlap, and one that misses the image.
+    used.fill(Path.circle(58.0, 3.0, 21.0), paint)
+    used.fill(Path.rect(-9.0, 20.25, 90.0, 0.1, 0.0), paint)
+    used.stroke(Path.circle(4.0, 40.0, 13.0), 6.5, paint)
+    used.fill(Path.circle(300.0, 20.0, 9.0), paint)
+    used.clear(hex(0x204060))
+    let fresh = Canvas.new(61, 47)
+    fresh.clear(hex(0x204060))
+    target(mut used, paint)
+    target(mut fresh, paint)
+    assert used.pixels == fresh.pixels
+}

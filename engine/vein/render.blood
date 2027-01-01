@@ -160,28 +160,35 @@ pub fn render_video<F: Film + std.Shareable>(film: F, r: Reel, voice: Voice, alb
     let own = "out/.clips/mix-${std.sys.Process.pid()}.wav"
     let sound = mix_sound(album, r, heard, audio, own)?
     let child = std.sys.spawn_stdin(std.sys.argv_command(ffmpeg_args(r, out, sound)))?
-    let width = std.num.clamp(std.tasks.Tasks.width(), 1, 16)
+    // Enough frames at once to keep every thread busy, but no more than a quarter of a gigabyte of them.
+    let size = r.w.to_u64() * r.h.to_u64() * 4
+    let batch_len = std.num.clamp(std.tasks.Tasks.width() * 3, 1, std.num.max(std.num.min(268435456 / size, 64), 1))
     let at: u64 = 0
     let broken = false
     let lost = ""
     let gone = ""
-    while at < r.frames && !broken {
-        let end = std.num.min(at + width, r.frames)
+    // While FFmpeg takes one batch, the next one is drawn.
+    let ready: Vec<Result<Vec<u8>, RenderError>> = []
+    while (at < r.frames || ready.len() > 0) && !broken {
+        let end = std.num.min(at + batch_len, r.frames)
         let batch: Vec<u64> = []
         for n in at..end { batch.push(n) }
-        let frames = std.tasks.par_map(batch, { n => try render_frame(film, r, voice, album, n, blur) })
-        for shot in frames {
-            let px = match shot {
-                .Ok(px) => px
-                .Err(.UnlistedFile { name }) => { lost = name.clone(); broken = true; break }
-                .Err(.BadClip { name }) => { gone = name.clone(); broken = true; break }
-                .Err(_) => { broken = true; break }
+        ready = scope {
+            let next = fork { std.tasks.par_map_dynamic(batch, 1, { n => try render_frame(film, r, voice, album, n, blur) }) }
+            for shot in ready {
+                let px = match shot {
+                    .Ok(px) => px
+                    .Err(.UnlistedFile { name }) => { lost = name.clone(); broken = true; break }
+                    .Err(.BadClip { name }) => { gone = name.clone(); broken = true; break }
+                    .Err(_) => { broken = true; break }
+                }
+                // A failed write means FFmpeg quit; its log below says why.
+                if (try child.write_all(px)) is .Err(_) { broken = true; break }
             }
-            // A failed write means FFmpeg quit; its log below says why.
-            if !broken && (try child.write_all(px)) is .Err(_) { broken = true }
+            next.join_ok()
         }
         at = end
-        std.sys.Stdio.eprintln("hemo: frame $at / ${r.frames}")
+        if batch.len() > 0 { std.sys.Stdio.eprintln("hemo: frame $at / ${r.frames}") }
     }
     let done = std.sys.PipeChild.close(move child)?
     if sound == own { std.sys.Fs.remove(own)? }

@@ -2,6 +2,12 @@
 
 What each version of hemo added, changed or fixed.
 
+## Unreleased
+
+### Changed
+
+- Films render in about two thirds of the time, and every picture stays exactly the same. Shapes are blended eight pixels at a time, empty space around them is skipped, frames are shared out evenly between threads, and the next frames are drawn while FFmpeg takes the last ones.
+
 ## 0.6.0 - 2027-01-02
 
 ### New

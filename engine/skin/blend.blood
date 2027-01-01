@@ -1,0 +1,128 @@
+/// Skin: puts color on the image, eight pixels at a time. What is left over at the right edge goes one by
+/// one, by the same formulas, so a pixel gets the same color whichever way it is drawn.
+namespace hemo
+
+/// What all pixels of one shape share.
+priv struct Ink { paint: Paint, mat: Mat, alpha: f32, add: bool }
+
+/// A point or a color for each of eight pixels.
+priv struct Eight { r: simd<f32, 8>, g: simd<f32, 8>, b: simd<f32, 8>, a: simd<f32, 8> }
+
+priv fn flat(c: Color) -> Eight { Eight { r: std.simd.f32x8.splat(c.r), g: std.simd.f32x8.splat(c.g), b: std.simd.f32x8.splat(c.b), a: std.simd.f32x8.splat(c.a) } }
+
+@inline(always)
+priv fn between_colors(a: Color, b: Color, t: simd<f32, 8>) -> Eight {
+    Eight {
+        r: std.simd.f32x8.splat(a.r) + std.simd.f32x8.splat(b.r - a.r) * t
+        g: std.simd.f32x8.splat(a.g) + std.simd.f32x8.splat(b.g - a.g) * t
+        b: std.simd.f32x8.splat(a.b) + std.simd.f32x8.splat(b.b - a.b) * t
+        a: std.simd.f32x8.splat(a.a) + std.simd.f32x8.splat(b.a - a.a) * t
+    }
+}
+
+@inline(always)
+priv fn unit(x: simd<f32, 8>) -> simd<f32, 8> { std.simd.f32x8.max(std.simd.f32x8.splat(0.0), std.simd.f32x8.min(std.simd.f32x8.splat(1.0), x)) }
+
+/// The lengths of eight vectors, rounded like `std.f32.hypot`.
+@inline(always)
+priv fn lengths(x: simd<f32, 8>, y: simd<f32, 8>) -> simd<f32, 8> {
+    let (xs, ys) = (std.simd.f32x8.to_array(x), std.simd.f32x8.to_array(y))
+    let (xl, yl) = (std.simd.f64x4.from_array([xs[0].to_f64(), xs[1].to_f64(), xs[2].to_f64(), xs[3].to_f64()]), std.simd.f64x4.from_array([ys[0].to_f64(), ys[1].to_f64(), ys[2].to_f64(), ys[3].to_f64()]))
+    let (xh, yh) = (std.simd.f64x4.from_array([xs[4].to_f64(), xs[5].to_f64(), xs[6].to_f64(), xs[7].to_f64()]), std.simd.f64x4.from_array([ys[4].to_f64(), ys[5].to_f64(), ys[6].to_f64(), ys[7].to_f64()]))
+    let low = std.simd.f64x4.sqrt(xl * xl + yl * yl)
+    let high = std.simd.f64x4.sqrt(xh * xh + yh * yh)
+    // A root exactly between two numbers needs the slow way to round.
+    let half = std.simd.u64x4.splat(0x1000_0000u64)
+    let rest = std.simd.u64x4.splat(0x1fff_ffffu64)
+    if std.simd.boolx4.any((std.simd.f64x4.to_bits(low) & rest) == half) || std.simd.boolx4.any((std.simd.f64x4.to_bits(high) & rest) == half) {
+        return std.simd.f32x8.from_array([std.f32.hypot(xs[0], ys[0]), std.f32.hypot(xs[1], ys[1]), std.f32.hypot(xs[2], ys[2]), std.f32.hypot(xs[3], ys[3]), std.f32.hypot(xs[4], ys[4]), std.f32.hypot(xs[5], ys[5]), std.f32.hypot(xs[6], ys[6]), std.f32.hypot(xs[7], ys[7])])
+    }
+    let (l, h) = (std.simd.f64x4.to_array(low), std.simd.f64x4.to_array(high))
+    std.simd.f32x8.from_array([l[0].to_f32(), l[1].to_f32(), l[2].to_f32(), l[3].to_f32(), h[0].to_f32(), h[1].to_f32(), h[2].to_f32(), h[3].to_f32()])
+}
+
+/// The color of eight pixels from `x` to the right.
+@inline(always)
+priv fn paint_eight(ink: Ink, x: u64, y: u64) -> Eight {
+    let px = std.simd.f32x8.splat(x.to_f32()) + std.simd.f32x8.from_array([0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5])
+    let py = y.to_f32() + 0.5
+    let m = ink.mat
+    let qx = std.simd.f32x8.splat(m.a) * px + std.simd.f32x8.splat(m.c * py) + std.simd.f32x8.splat(m.e)
+    let qy = std.simd.f32x8.splat(m.b) * px + std.simd.f32x8.splat(m.d * py) + std.simd.f32x8.splat(m.f)
+    match ink.paint {
+        .Solid(c) => flat(c)
+        .Linear { from, to, a, b } => {
+            let dx = to.x - from.x
+            let dy = to.y - from.y
+            let d = dx * dx + dy * dy
+            if d <= 0.0 { return flat(b) }
+            between_colors(a, b, unit(((qx - std.simd.f32x8.splat(from.x)) * std.simd.f32x8.splat(dx) + (qy - std.simd.f32x8.splat(from.y)) * std.simd.f32x8.splat(dy)) / std.simd.f32x8.splat(d)))
+        }
+        .Radial { center, radius, a, b } => {
+            if radius <= 0.0 { return flat(b) }
+            between_colors(a, b, unit(lengths(qx - std.simd.f32x8.splat(center.x), qy - std.simd.f32x8.splat(center.y)) / std.simd.f32x8.splat(radius)))
+        }
+    }
+}
+
+@inline(always)
+priv fn blend_eight(under: simd<u32, 8>, over: simd<f32, 8>, a: simd<f32, 8>, keep: simd<f32, 8>) -> simd<u32, 8> {
+    std.simd.f32x8.to_u32(std.simd.f32x8.min(std.simd.u32x8.to_f32(under) * keep + over * a * std.simd.f32x8.splat(255.0) + std.simd.f32x8.splat(0.5), std.simd.f32x8.splat(255.0)))
+}
+
+/// Blends one row of coverage, which starts at `start` in `mask`, into row `y` of the image, from column
+/// `from` up to `to`, and empties it.
+priv fn blend_row(mut pixels: Vec<u8>, mut mask: Vec<f32>, start: u64, w: u64, y: u64, from: u64, to: u64, ink: Ink) {
+    let solid = ink.paint is .Solid(_)
+    let same = flat(paint_at(ink.paint, 0.0, 0.0))
+    // What an opaque color leaves behind, whatever was there.
+    let none = std.simd.f32x8.splat(0.0)
+    let one = std.simd.f32x8.splat(1.0)
+    let covers = solid && !ink.add
+    let plain = blend_eight(std.simd.u32x8.splat(0), same.r, one, none) | (blend_eight(std.simd.u32x8.splat(0), same.g, one, none) << 8u32) | (blend_eight(std.simd.u32x8.splat(0), same.b, one, none) << 16u32)
+    let byte = std.simd.u32x8.splat(255)
+    let x = from
+    while x < to {
+        let at = y * w + x
+        // Past `to` the mask is empty, so a group may reach over it, but not into the next row.
+        if x + 8 <= w {
+            x += 8
+            let cover = std.simd.f32x8.load_slice(mask, start + x - 8)
+            let seen = cover >= std.simd.f32x8.splat(0.002)
+            std.simd.f32x8.store_slice(std.simd.f32x8.splat(0.0), mut mask, start + x - 8)
+            if !std.simd.boolx8.any(seen) { continue }
+            let c = if solid { same } else { paint_eight(ink, x - 8, y) }
+            let a = cover * c.a * std.simd.f32x8.splat(ink.alpha)
+            if covers && std.simd.boolx8.all(a == one) {
+                std.simd.u32x8.store(plain | (std.simd.u32x8.load(pixels, at * 4) & std.simd.u32x8.splat(0xff000000u32)), mut pixels, at * 4)
+                continue
+            }
+            let keep = if ink.add { std.simd.f32x8.splat(1.0) } else { std.simd.f32x8.splat(1.0) - a }
+            let old = std.simd.u32x8.load(pixels, at * 4)
+            let r = blend_eight(old & byte, c.r, a, keep)
+            let g = blend_eight((old >> 8u32) & byte, c.g, a, keep)
+            let b = blend_eight((old >> 16u32) & byte, c.b, a, keep)
+            let new = r | (g << 8u32) | (b << 16u32) | (old & std.simd.u32x8.splat(0xff000000u32))
+            std.simd.u32x8.store(std.simd.u32x8.select(seen & (a > std.simd.f32x8.splat(0.0)), new, old), mut pixels, at * 4)
+            continue
+        }
+        x += 1
+        let cover = mask[start + x - 1]
+        mask[start + x - 1] = 0.0
+        if cover < 0.002 { continue }
+        let p = ink.mat.apply(pt((x - 1).to_f32() + 0.5, y.to_f32() + 0.5))
+        let color = paint_at(ink.paint, p.x, p.y)
+        let a = cover * color.a * ink.alpha
+        if a <= 0.0 { continue }
+        let keep: f32 = if ink.add { 1.0 } else { 1.0 - a }
+        let i = at * 4
+        pixels[i] = blend_byte(pixels[i], color.r, a, keep)
+        pixels[i + 1] = blend_byte(pixels[i + 1], color.g, a, keep)
+        pixels[i + 2] = blend_byte(pixels[i + 2], color.b, a, keep)
+    }
+}
+
+@inline
+priv fn blend_byte(under: u8, over: f32, a: f32, keep: f32) -> u8 {
+    std.f32.min(under.to_f32() * keep + over * a * 255.0 + 0.5, 255.0).to_u8()
+}

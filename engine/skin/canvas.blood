@@ -40,7 +40,11 @@ pub fn Canvas.clear(mut c: Canvas, color: Color) {
     let r = to_byte(color.r)
     let g = to_byte(color.g)
     let b = to_byte(color.b)
-    for i in 0..c.w * c.h {
+    let whole = r.to_u32() | (g.to_u32() << 8u32) | (b.to_u32() << 16u32) | 0xff000000u32
+    let eight = std.simd.u32x8.splat(whole)
+    let n = c.w * c.h
+    for i in 0..n / 8 { std.simd.u32x8.store(eight, mut c.pixels, i * 32) }
+    for i in n / 8 * 8..n {
         c.pixels[i * 4] = r
         c.pixels[i * 4 + 1] = g
         c.pixels[i * 4 + 2] = b
@@ -50,8 +54,14 @@ pub fn Canvas.clear(mut c: Canvas, color: Color) {
 
 pub fn Canvas.fill(mut c: Canvas, path: Path, paint: Paint) {
     for pts in flatten(path, c.mat, true) { c.raster.contour(pts) }
-    c.raster.resolve()
-    c.composite(paint)
+    let ink = c.ink_of(paint)
+    // One contour set has nothing to merge, so its rows go straight into the image.
+    for y in c.raster.y0..c.raster.y1 {
+        let Span { from, to } = sum_row(mut c.raster.acc, mut c.raster.spans, c.w, y, mut c.raster.line, 0)
+        blend_row(mut c.pixels, mut c.raster.line, 0, c.w, y, from, to, ink)
+    }
+    c.raster.y0 = c.h
+    c.raster.y1 = 0
 }
 
 /// Strokes the part of `path` between `from` and `to` (0 to 1 of its length), with round ends.
@@ -104,38 +114,23 @@ priv fn Canvas.capsule(mut c: Canvas, a: Pt, b: Pt, r: f32) {
     c.raster.resolve()
 }
 
-/// Blends the rasterized shape into the image and empties the rasterizer.
-priv fn Canvas.composite(mut c: Canvas, paint: Paint) {
-    let inv = c.mat.inverse()
-    let solid = paint is .Solid(_)
-    let color = paint_at(paint, 0.0, 0.0)
-    for y in c.raster.my0..c.raster.my1 {
-        for x in c.raster.mx0..c.raster.mx1 {
-            let at = y * c.w + x
-            let cover = c.raster.mask[at]
-            c.raster.mask[at] = 0.0
-            if cover < 0.002 { continue }
-            if !solid {
-                if inv is .Some(m) {
-                    let p = m.apply(pt(x.to_f32() + 0.5, y.to_f32() + 0.5))
-                    color = paint_at(paint, p.x, p.y)
-                }
-            }
-            let a = cover * color.a * c.alpha
-            if a <= 0.0 { continue }
-            let keep: f32 = if c.blend is .Add { 1.0 } else { 1.0 - a }
-            let i = at * 4
-            c.pixels[i] = blend_byte(c.pixels[i], color.r, a, keep)
-            c.pixels[i + 1] = blend_byte(c.pixels[i + 1], color.g, a, keep)
-            c.pixels[i + 2] = blend_byte(c.pixels[i + 2], color.b, a, keep)
-        }
+priv fn Canvas.ink_of(c: Canvas, paint: Paint) -> Ink {
+    let add = c.blend is .Add
+    match c.mat.inverse() {
+        .Some(mat) => Ink { paint, mat, alpha: c.alpha, add }
+        // A group squeezed to nothing has no inside to look up colors in.
+        .None => Ink { paint: .Solid(paint_at(paint, 0.0, 0.0)), mat: Mat {}, alpha: c.alpha, add }
     }
-    c.raster.reset()
 }
 
-@inline
-priv fn blend_byte(under: u8, over: f32, a: f32, keep: f32) -> u8 {
-    std.f32.min(under.to_f32() * keep + over * a * 255.0 + 0.5, 255.0).to_u8()
+/// Blends the rasterized shape into the image and empties the rasterizer.
+priv fn Canvas.composite(mut c: Canvas, paint: Paint) {
+    let ink = c.ink_of(paint)
+    for y in c.raster.my0..c.raster.my1 {
+        let Span { from, to } = take_row(mut c.raster, y)
+        blend_row(mut c.pixels, mut c.raster.mask, y * c.w, c.w, y, from, to, ink)
+    }
+    c.raster.reset()
 }
 
 priv fn to_byte(x: f32) -> u8 { (clamp01(x) * 255.0 + 0.5).to_u8() }

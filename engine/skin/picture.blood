@@ -167,7 +167,8 @@ pub fn Canvas.picture(mut c: Canvas, p: Picture, x: f32, y: f32, w: f32, h: f32,
     let far = std.num.min(near + 1, p.levels.len() - 1)
     let t = depth - near.to_f32()
     for py in c.raster.my0..c.raster.my1 {
-        for px in c.raster.mx0..c.raster.mx1 {
+        let Span { from, to } = take_row(mut c.raster, py)
+        for px in from..to {
             let at = py * c.w + px
             let cover = c.raster.mask[at]
             c.raster.mask[at] = 0.0
