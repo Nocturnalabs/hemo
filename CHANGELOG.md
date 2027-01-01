@@ -6,8 +6,7 @@ What each version of hemo added, changed or fixed.
 
 ### New
 
-- Transitions between scenes, with `f.enter`: fade, slide and wipe, in any direction. The sound of clips crossfades
-  with them.
+- Transitions between scenes, with `f.enter`: fade, slide and wipe, in any direction. Clips crossfade their sound.
 - Music and sound effects at any moment, with `f.sound`: trim, loop, speed up, and fade them.
 - Many videos from one film: `hemo.run_data` fills the film's fields from a JSON file given with `--data`.
 - Example film Daily Menu, which makes a vertical ad for every drink in a JSON file.
