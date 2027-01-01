@@ -28,7 +28,7 @@ Kode masuk, darah mengalir, MP4 keluar.
 |---|---|
 | [`heart`](engine/heart) | Menjaga waktu: frame dan adegan |
 | [`muscle`](engine/muscle) | Menggerakkan: easing dan pegas |
-| [`skin`](engine/skin) | Menggambar: bentuk, warna, kanvas |
+| [`skin`](engine/skin) | Menggambar: bentuk, warna, foto, dan logo |
 | [`voice`](engine/voice) | Berbicara: teks dan font |
 | [`eye`](engine/eye) | Melihat: studio dengan timeline |
 | [`vein`](engine/vein) | Mengalirkan: ekspor MP4, PNG, dan audio |
@@ -89,7 +89,7 @@ Simpan di `films/hello/main.blood`, lalu salin `package.blood` dari `films/first
 
 ## Diagnosis
 
-Masih bayi, dan belum bisa memakai foto, klip video, atau emoji. Daftar lengkapnya ada di
+Masih bayi, dan belum bisa memakai klip video, teks beberapa baris, atau emoji. Daftar lengkapnya ada di
 [panduan](docs/panduan.md#batasan-saat-ini).
 
 **Baca lanjut:** [Panduan](docs/panduan.md) untuk studio, ekspor, dan font ·

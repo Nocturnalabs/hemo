@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Buka studio untuk sebuah film, dan bangun ulang setiap kali file .blood disimpan.
+  Buka studio untuk sebuah film, dan bangun ulang setiap kali file di engine/ atau films/ disimpan.
 .EXAMPLE
   .\studio.ps1 first_beat
 #>
@@ -17,7 +17,7 @@ if (-not (Test-Path $blood)) { throw 'blood tidak ditemukan. Pasang Blood atau t
 New-Item -ItemType Directory -Force out | Out-Null
 
 function Get-Stamp {
-    $files = Get-ChildItem engine, films -Recurse -Filter *.blood
+    $files = Get-ChildItem engine, films -Recurse -File
     ($files | ForEach-Object { "$($_.FullName)|$($_.LastWriteTimeUtc.Ticks)" }) -join "`n"
 }
 

@@ -50,6 +50,22 @@ A soft glow is a `.Radial` that fades to 0. Gradient points use the same
 coordinates as the path's points: a box from y 100 to 400 needs a gradient from 100 to 400.
 Mix colors with `c.mix(other, t)`.
 
+## Pictures
+
+```rust
+priv const LOGO: str = "films/kopi-senja/assets/logo.png"           // path from the repo root
+
+fn pictures(film: KopiSenja) -> Vec<str> { [LOGO] }                 // in the Film impl, next to draw
+
+f.image(LOGO, x, y, w, h, hemo.Look { fit: .Contain })              // all of it, centered in the box
+f.image(PHOTO, 0.0, 0.0, f.w, f.h, hemo.Look { zoom: 1.0 + 0.1 * f.progress(), focus_y: 0.3 })
+```
+
+Every file `draw` uses must be listed in `pictures`; an unlisted one stops the export. PNG, JPEG,
+WebP, BMP and GIF (first frame) work. The default fit, `.Cover`, fills the box and crops; `focus_x`
+and `focus_y` (0 to 1) choose what stays, `corner` rounds the corners, `zoom` pushes in. To fade,
+turn or scale a picture, put it in a group. `f.image_size(file)` gives `(width, height)`.
+
 ## Groups
 
 ```rust

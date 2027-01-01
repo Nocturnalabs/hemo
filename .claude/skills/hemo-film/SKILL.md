@@ -27,12 +27,15 @@ Folder names use `-`; the package is the same name with `_`.
 2. **Plan scenes** in frames: one idea each, 2 to 4 seconds, overlapping by 6 to 10 frames. An
    object that stays on screen across scenes must be drawn by one scene at a time, or by `draw`
    itself; drawn twice, its see-through parts flash.
-3. **`new`**, then write `film.blood`. Read [api.md](api.md) before the first line.
-4. **`sheet`**, then open the PNG with Read. Look at it properly; compiling proves nothing about
+3. **Gather pictures**, if any: copy the user's logo, photos or screenshots into
+   `films/<name>/assets/`. Look at each one with Read before placing it. Never redraw a real logo
+   from memory; ask for the file.
+4. **`new`**, then write `film.blood`. Read [api.md](api.md) before the first line.
+5. **`sheet`**, then open the PNG with Read. Look at it properly; compiling proves nothing about
    looks.
-5. **Fix and repeat** until the checklist passes. Use `still` for frames with small text or
+6. **Fix and repeat** until the checklist passes. Use `still` for frames with small text or
    fine detail, and for the middle of each transition.
-6. **Deliver** `out/<name>.mp4`. Say how long it is and what happens in it. For live preview the
+7. **Deliver** `out/<name>.mp4`. Say how long it is and what happens in it. For live preview the
    user runs `.\studio.ps1 <package>`; it does not exit, so do not wait on it.
 
 ## Checklist
@@ -41,6 +44,8 @@ Folder names use `-`; the package is the same name with `_`.
 - Text stays at least 5% from the edges, overlaps nothing, and is at least 28 px at 720p
   (48 px at 1080×1920).
 - Nothing bright or the text's own color passes behind it, moving backgrounds included.
+- Photos are not stretched, heads and key details are not cropped, and text on a photo has a dark
+  or light panel or gradient behind it.
 - Each line stays fully visible long enough to read: 1 second plus 0.3 seconds per word.
 - Things that enter also leave, or hold to the end. The last scene rests for about a second.
 - Two or three colors plus neutrals, and one thing per scene that draws the eye.
@@ -48,9 +53,8 @@ Folder names use `-`; the package is the same name with `_`.
 
 ## What hemo cannot do yet
 
-No image or video files, no 3D, no blur filter, one line per `text` call, no emoji, TrueType fonts
-only. Draw objects from paths. If the request depends on a photo or logo file, say so before
-starting. Extending the engine is a separate job; ask first.
+No video clips, no HEIC photos, no 3D, no blur filter, one line per `text` call, no emoji, TrueType fonts
+only. Draw objects from paths, or use picture files the user gives you. Extending the engine is a separate job; ask first.
 
 ## Exporting with more
 

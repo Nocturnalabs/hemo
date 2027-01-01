@@ -1,0 +1,242 @@
+/// Skin: pictures from files, such as logos, photos and screenshots.
+namespace hemo
+
+/// How a picture sits in its box. `Cover` fills the box and crops; `Contain` shows all of it.
+@derive(Copy, Eq)
+pub enum Fit { Cover, Contain }
+
+/// How `Frame.image` frames a picture.
+@derive(Copy)
+pub struct Look {
+    pub fit: Fit = Fit.Cover
+    /// Radius of the rounded corners.
+    pub corner: f32 = 0.0
+    /// 1 or more. Animate it for a slow push into a photo.
+    pub zoom: f32 = 1.0
+    /// Which part stays visible when cropped: 0 is left or top, 1 is right or bottom.
+    pub focus_x: f32 = 0.5
+    pub focus_y: f32 = 0.5
+}
+
+/// A decoded picture with ever smaller copies, so it stays smooth when drawn small.
+pub struct Picture { pub w: u32, pub h: u32, priv levels: Vec<Level> }
+
+/// RGBA with color already multiplied by alpha.
+priv struct Level { w: u64, h: u64, px: Vec<u8> }
+
+/// The pictures a film declared, by file name.
+pub struct Album { priv names: Vec<str>, priv pictures: Vec<Picture> }
+
+pub fn Album.new() -> Album { Album { names: [], pictures: [] } }
+
+pub fn Album.add(mut a: Album, name: str, move picture: Picture) {
+    a.names.push(name.clone())
+    a.pictures.push(move picture)
+}
+
+/// Reads and decodes every file in `names`.
+pub fn Album.load(names: Vec<str>) -> Album needs { std.sys.Fs } fails { RenderError, std.sys.IoError } {
+    let album = Album.new()
+    for name in names {
+        let bytes = std.sys.Fs.read(name)?
+        let picture = Picture.decode(bytes) catch { _ => fail RenderError.BadPicture { name: name.clone() } }
+        album.add(name, move picture)
+    }
+    album
+}
+
+priv fn Album.find(a: Album, name: str) -> Option<u64> {
+    for i in 0..a.names.len() { if a.names[i] == name { return .Some(i) } }
+    .None
+}
+
+/// Decodes a PNG, JPEG, WebP, BMP or GIF (its first frame), turned the way the camera was held.
+pub fn Picture.decode(bytes: [u8]) -> Picture fails { image.Error } {
+    let raw = image.decode(bytes, image.Caps { max_pixels: 64_000_000 })?
+    Picture.from_rgba(raw.w, raw.h, raw.pixels, orientation(bytes))
+}
+
+/// Builds a picture from straight-alpha RGBA. `turn` is an EXIF orientation from 1 to 8.
+pub fn Picture.from_rgba(w: u32, h: u32, rgba: [u8], turn: u32) -> Picture {
+    let sw = w.to_u64()
+    let sh = h.to_u64()
+    let (dw, dh) = if turn >= 5 { (sh, sw) } else { (sw, sh) }
+    let px = Vec.with_capacity<u8>(dw * dh * 4)
+    for y in 0..dh {
+        for x in 0..dw {
+            let (sx, sy) = match turn {
+                2 => (sw - 1 - x, y)
+                3 => (sw - 1 - x, sh - 1 - y)
+                4 => (x, sh - 1 - y)
+                5 => (y, x)
+                6 => (y, sh - 1 - x)
+                7 => (sw - 1 - y, sh - 1 - x)
+                8 => (sw - 1 - y, x)
+                _ => (x, y)
+            }
+            let i = (sy * sw + sx) * 4
+            let a = rgba[i + 3].to_u32()
+            for k in 0..3u64 { px.push(((rgba[i + k].to_u32() * a + 127) / 255).to_u8()) }
+            px.push(a.to_u8())
+        }
+    }
+    let levels: Vec<Level> = [Level { w: dw, h: dh, px: move px }]
+    while levels[levels.len() - 1].w > 1 || levels[levels.len() - 1].h > 1 {
+        let next = halve(levels[levels.len() - 1])
+        levels.push(move next)
+    }
+    Picture { w: dw.to_u32(), h: dh.to_u32(), levels: move levels }
+}
+
+/// Averages each 2 by 2 block into one pixel.
+priv fn halve(s: Level) -> Level {
+    let w = std.num.max(s.w / 2, 1)
+    let h = std.num.max(s.h / 2, 1)
+    let px = Vec.with_capacity<u8>(w * h * 4)
+    for y in 0..h {
+        let y0 = y * 2 * s.w
+        let y1 = std.num.min(y * 2 + 1, s.h - 1) * s.w
+        for x in 0..w {
+            let x0 = x * 2
+            let x1 = std.num.min(x * 2 + 1, s.w - 1)
+            for k in 0..4u64 {
+                let sum = s.px[(y0 + x0) * 4 + k].to_u32() + s.px[(y0 + x1) * 4 + k].to_u32() + s.px[(y1 + x0) * 4 + k].to_u32() + s.px[(y1 + x1) * 4 + k].to_u32()
+                px.push(((sum + 2) / 4).to_u8())
+            }
+        }
+    }
+    Level { w, h, px: move px }
+}
+
+/// The color at `(u, v)`, each from 0 to 1 across the picture, blended from four pixels.
+priv fn Level.at(s: Level, u: f32, v: f32) -> Color {
+    let x = std.f32.max(0.0, std.f32.min(u * s.w.to_f32() - 0.5, (s.w - 1).to_f32()))
+    let y = std.f32.max(0.0, std.f32.min(v * s.h.to_f32() - 0.5, (s.h - 1).to_f32()))
+    let x0 = x.to_u64()
+    let y0 = y.to_u64()
+    let fx = x - x0.to_f32()
+    let fy = y - y0.to_f32()
+    let right = if x0 + 1 < s.w { 4u64 } else { 0u64 }
+    let down = if y0 + 1 < s.h { s.w * 4 } else { 0u64 }
+    let i = (y0 * s.w + x0) * 4
+    let a = (1.0 - fx) * (1.0 - fy) / 255.0
+    let b = fx * (1.0 - fy) / 255.0
+    let c = (1.0 - fx) * fy / 255.0
+    let d = fx * fy / 255.0
+    let j = i + right
+    let k = i + down
+    let l = k + right
+    Color {
+        r: s.px[i].to_f32() * a + s.px[j].to_f32() * b + s.px[k].to_f32() * c + s.px[l].to_f32() * d
+        g: s.px[i + 1].to_f32() * a + s.px[j + 1].to_f32() * b + s.px[k + 1].to_f32() * c + s.px[l + 1].to_f32() * d
+        b: s.px[i + 2].to_f32() * a + s.px[j + 2].to_f32() * b + s.px[k + 2].to_f32() * c + s.px[l + 2].to_f32() * d
+        a: s.px[i + 3].to_f32() * a + s.px[j + 3].to_f32() * b + s.px[k + 3].to_f32() * c + s.px[l + 3].to_f32() * d
+    }
+}
+
+/// Draws a picture into a box. Nothing is drawn for an empty box.
+pub fn Canvas.picture(mut c: Canvas, p: Picture, x: f32, y: f32, w: f32, h: f32, look: Look) {
+    if w <= 0.0 || h <= 0.0 { return }
+    let pw = p.w.to_f32()
+    let ph = p.h.to_f32()
+    let small = std.f32.min(w / pw, h / ph)
+    let bw = if look.fit is .Contain { pw * small } else { w }
+    let bh = if look.fit is .Contain { ph * small } else { h }
+    let bx = x + (w - bw) / 2.0
+    let by = y + (h - bh) / 2.0
+    let scale = std.f32.max(bw / pw, bh / ph) * std.f32.max(look.zoom, 1.0)
+    // Source pixels hidden to the left and above.
+    let ox = (pw - bw / scale) * clamp01(look.focus_x)
+    let oy = (ph - bh / scale) * clamp01(look.focus_y)
+    let .Some(inv) = c.mat.inverse() else { return }
+    for pts in flatten(Path.rect(bx, by, bw, bh, look.corner), c.mat, true) { c.raster.contour(pts) }
+    c.raster.resolve()
+
+    // Blend the two copies whose pixels are nearest in size to the canvas's.
+    let step = 1.0 / (scale * std.f32.sqrt(std.f32.abs(c.mat.det())))
+    let depth = std.f32.max(0.0, std.f32.min(std.f32.log2(step), (p.levels.len() - 1).to_f32()))
+    let near = depth.to_u64()
+    let far = std.num.min(near + 1, p.levels.len() - 1)
+    let t = depth - near.to_f32()
+    for py in c.raster.my0..c.raster.my1 {
+        for px in c.raster.mx0..c.raster.mx1 {
+            let at = py * c.w + px
+            let cover = c.raster.mask[at]
+            c.raster.mask[at] = 0.0
+            if cover < 0.002 { continue }
+            let q = inv.apply(pt(px.to_f32() + 0.5, py.to_f32() + 0.5))
+            let u = (ox + (q.x - bx) / scale) / pw
+            let v = (oy + (q.y - by) / scale) / ph
+            let color = p.levels[near].at(u, v)
+            if t > 0.0 { color = Color.mix(color, p.levels[far].at(u, v), t) }
+            let a = cover * c.alpha
+            let keep: f32 = if c.blend is .Add { 1.0 } else { 1.0 - a * color.a }
+            let i = at * 4
+            c.pixels[i] = blend_byte(c.pixels[i], color.r, a, keep)
+            c.pixels[i + 1] = blend_byte(c.pixels[i + 1], color.g, a, keep)
+            c.pixels[i + 2] = blend_byte(c.pixels[i + 2], color.b, a, keep)
+        }
+    }
+    c.raster.reset()
+}
+
+/// Draws the file `name`, which the film must list in `pictures`, into a box. An unlisted name
+/// shows as a pink box in the studio and stops an export.
+pub fn Frame.image(mut f: Frame, name: str, x: f32, y: f32, w: f32, h: f32, look: Look) {
+    let found = paste(mut f.canvas, f.album, name, x, y, w, h, look)
+    if !found {
+        f.canvas.fill(Path.rect(x, y, w, h, look.corner), .Solid(hex(0xff00ff)))
+        if f.lost.is_empty() { f.lost = name.clone() }
+    }
+}
+
+/// Draws a picture from the album, or returns false when it is not there.
+priv fn paste(mut c: Canvas, album: Shared<Album>, name: str, x: f32, y: f32, w: f32, h: f32, look: Look) -> bool {
+    album.with { a =>
+        if a.find(name) is .Some(i) {
+            c.picture(a.pictures[i], x, y, w, h, look)
+            true
+        } else { false }
+    }
+}
+
+/// Width and height of a listed picture in its own pixels, or zeros for an unlisted one.
+pub fn Frame.image_size(f: Frame, name: str) -> (f32, f32) {
+    f.album.with { a =>
+        if a.find(name) is .Some(i) { (a.pictures[i].w.to_f32(), a.pictures[i].h.to_f32()) } else { (0.0, 0.0) }
+    }
+}
+
+/// A 2- or 4-byte number at `at`, or 0 past the end.
+priv fn number(b: [u8], at: u64, size: u64, big: bool) -> u64 {
+    if at + size > b.len() { return 0 }
+    let n: u64 = 0
+    for i in 0..size { n = n * 256 + b[if big { at + i } else { at + size - 1 - i }].to_u64() }
+    n
+}
+
+/// The EXIF orientation of a JPEG, from 1 to 8. Anything unclear counts as 1, upright.
+pub fn orientation(b: [u8]) -> u32 {
+    if number(b, 0, 2, true) != 0xffd8 { return 1 }
+    let at: u64 = 2
+    while at + 4 <= b.len() && b[at] == 255 && b[at + 1] != 0xda {
+        let size = number(b, at + 2, 2, true)
+        if size < 2 { return 1 }
+        // "Exif", two zeros, then a small TIFF file.
+        if b[at + 1] == 0xe1 && number(b, at + 4, 4, true) == 0x45786966 {
+            let tiff = at + 10
+            let big = number(b, tiff, 2, true) == 0x4d4d
+            let list = tiff + number(b, tiff + 4, 4, big)
+            for i in 0..number(b, list, 2, big) {
+                let entry = list + 2 + i * 12
+                if number(b, entry, 2, big) == 0x0112 {
+                    let turn = number(b, entry + 8, 2, big)
+                    return if turn >= 1 && turn <= 8 { turn.to_u32() } else { 1 }
+                }
+            }
+            return 1
+        }
+        at += 2 + size
+    }
+    1
+}

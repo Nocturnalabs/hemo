@@ -24,8 +24,10 @@ pub fn run<F: Film + std.Shareable>(film: F) -> u8
     try {
         let o = cli.parse<Options>(std.os.args())?
         let voice = Voice.load()?
+        let album = Shared.new(Album.load(film.pictures())?)
+        defer Shared.release(move album)
         if o.studio {
-            studio(film, voice, o.audio, o.port) catch {
+            studio(film, voice, album, o.audio, o.port) catch {
                 std.sys.IoError { .. } => return complain("the studio could not start; port ${o.port} may be in use")
                 _ => ?
             }
@@ -35,9 +37,9 @@ pub fn run<F: Film + std.Shareable>(film: F) -> u8
         let dir = std.path.parent(o.out) ?? ""
         if !dir.is_empty() { std.sys.Fs.make_dir_all(dir)? }
         if o.still is .Some(n) {
-            std.sys.Fs.write(o.out, render_still(film, voice, n, o.blur)?)?
+            std.sys.Fs.write(o.out, render_still(film, voice, album, n, o.blur)?)?
         } else {
-            render_video(film, voice, o.out, o.audio, o.blur)?
+            render_video(film, voice, album, o.out, o.audio, o.blur)?
         }
         std.sys.Stdio.eprintln("hemo: wrote ${o.out} in ${timer.elapsed_ms()} ms")
         0
@@ -48,6 +50,8 @@ pub fn run<F: Film + std.Shareable>(film: F) -> u8
         RenderError.BadReel => complain("the reel needs even sides, at least one frame, and 1 to 240 fps")
         RenderError.NoSuchFrame { last } => complain("the last frame is $last")
         RenderError.Ffmpeg { log } => complain("FFmpeg failed: $log")
+        RenderError.BadPicture { name } => complain("cannot read the picture '$name'; use PNG, JPEG, WebP, BMP or GIF, up to 64 megapixels")
+        RenderError.UnlistedPicture { name } => complain("'$name' is drawn but not listed in the film's pictures()")
         image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit { .. } => complain("the PNG could not be encoded")
     }
 }

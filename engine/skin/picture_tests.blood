@@ -1,0 +1,60 @@
+namespace hemo
+
+/// Two pixels wide, three tall; each pixel's red channel is its index times ten.
+priv fn strip() -> Vec<u8> {
+    let px: Vec<u8> = []
+    for i in 0..6u8 { px.append_move([i * 10, 0, 0, 255]) }
+    px
+}
+
+priv fn reds(p: Picture) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for i in 0..p.levels[0].px.len() / 4 { out.push(p.levels[0].px[i * 4]) }
+    out
+}
+
+test "every camera orientation puts pixels where they belong" {
+    assert reds(Picture.from_rgba(2, 3, strip(), 1)) == [0, 10, 20, 30, 40, 50]
+    assert reds(Picture.from_rgba(2, 3, strip(), 2)) == [10, 0, 30, 20, 50, 40]
+    assert reds(Picture.from_rgba(2, 3, strip(), 3)) == [50, 40, 30, 20, 10, 0]
+    assert reds(Picture.from_rgba(2, 3, strip(), 4)) == [40, 50, 20, 30, 0, 10]
+    assert reds(Picture.from_rgba(2, 3, strip(), 5)) == [0, 20, 40, 10, 30, 50]
+    assert reds(Picture.from_rgba(2, 3, strip(), 6)) == [40, 20, 0, 50, 30, 10]
+    assert reds(Picture.from_rgba(2, 3, strip(), 7)) == [50, 30, 10, 40, 20, 0]
+    assert reds(Picture.from_rgba(2, 3, strip(), 8)) == [10, 30, 50, 0, 20, 40]
+    let p = Picture.from_rgba(2, 3, strip(), 6)
+    assert p.w == 3 && p.h == 2
+}
+
+test "orientation is read in both byte orders and damaged files count as upright" {
+    let little: Vec<u8> = [0xff, 0xd8, 0xff, 0xe1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0, 0x49, 0x49, 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0]
+    let big: Vec<u8> = [0xff, 0xd8, 0xff, 0xe1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0, 0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 8, 0, 0]
+    assert orientation(little) == 6
+    assert orientation(big) == 8
+    for n in 0..little.len() - 4 { assert orientation(little[0..n]) == 1 }
+}
+
+test "a picture at its own size is copied exactly" {
+    let c = Canvas.new(2, 3)
+    c.picture(Picture.from_rgba(2, 3, strip(), 1), 0.0, 0.0, 2.0, 3.0, Look {})
+    for i in 0..6u64 { assert c.pixels[i * 4] == (i * 10).to_u8() }
+}
+
+test "contain keeps the whole picture and cover fills the box" {
+    let white: Vec<u8> = Vec.filled(4 * 2 * 4, 255)
+    let p = Picture.from_rgba(4, 2, white, 1)
+    let c = Canvas.new(8, 8)
+    c.picture(p, 0.0, 0.0, 8.0, 8.0, Look { fit: .Contain })
+    assert c.pixels[0] == 0 && c.pixels[(4 * 8 + 4) * 4] == 255
+    let d = Canvas.new(8, 8)
+    d.picture(p, 0.0, 0.0, 8.0, 8.0, Look {})
+    assert d.pixels[0] == 255 && d.pixels[63 * 4] == 255
+}
+
+test "clear pixels leave the canvas alone and do not darken edges" {
+    let c = Canvas.new(2, 1)
+    c.clear(hex(0xffffff))
+    c.picture(Picture.from_rgba(2, 1, [0, 0, 0, 0, 255, 0, 0, 128], 1), 0.0, 0.0, 2.0, 1.0, Look {})
+    assert c.pixels[0] == 255 && c.pixels[1] == 255
+    assert c.pixels[4] == 255 && c.pixels[5] >= 126 && c.pixels[5] <= 128
+}
