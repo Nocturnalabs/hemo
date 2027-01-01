@@ -1,0 +1,9 @@
+/// `anatomi`: a hemo film.
+Package {
+    name: "anatomi"
+    entry: "anatomi.main"
+    deps: [
+        Dep { name: "hemo", caps: [.Clock, .Env, .Fs, .Net, .Process, .Scheduler, .Stdio] },
+        Dep { name: "motion", source: .Blood },
+    ]
+}

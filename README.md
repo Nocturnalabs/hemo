@@ -2,36 +2,51 @@
 
 # hemo
 
-**Buat video dengan kode. Setiap frame adalah sebuah fungsi.**
+**Engine video yang punya organ.**<br>
+Kode masuk, darah mengalir, MP4 keluar.
 
-<a href="docs/first-beat.mp4"><img src="docs/first-beat.webp" width="800" alt="First Beat: garis detak jantung, logo hemo, empat kartu beranimasi, dan penutup"></a>
+<img src="docs/anatomi.webp" width="800" alt="Anatomi hemo: eye untuk studio, skin untuk bentuk dan warna, muscle untuk gerak, voice untuk teks, heart untuk waktu, dan vein untuk ekspor">
 
-*First Beat, film pertama hemo. Klik untuk membuka MP4-nya.*
+*Setiap organ adalah satu folder. Gambar ini juga digambar oleh hemo ([kodenya](films/anatomi/film.blood)).*
 
 </div>
 
-hemo adalah engine video seperti Remotion, ditulis dengan
-[Blood](https://github.com/anomalyco/blood). Semua bentuk dan teks digambar oleh rasterizer
-buatan sendiri, tanpa browser dan tanpa GPU.
+## Rekam medis
 
-- **Animasi:** spring, easing, adegan, dan gerak per huruf
-- **Studio:** pratinjau dengan timeline yang memperbarui diri saat kode disimpan
-- **Ekspor:** MP4 dengan audio dan motion blur, atau PNG per frame
+| | |
+|---|---|
+| **Nama** | hemo |
+| **Golongan darah** | [Blood](https://github.com/anomalyco/blood) 0.0.30 |
+| **Kerabat** | Remotion |
+| **Cara hidup** | Setiap frame adalah fungsi dari nomornya |
+| **Alergi** | Render lewat browser atau GPU; semua bentuk dan huruf digambar sendiri |
+| **Denyut** | Video 10 detik 720p selesai dalam sekitar 2,5 detik[^1] |
 
-## Mulai
+## Organ
 
-Butuh Blood 0.0.30, Clang 16+, dan FFmpeg. Di Windows, tambah Visual Studio Build Tools.
+| Organ | Tugas |
+|---|---|
+| [`heart`](engine/heart) | Menjaga waktu: frame dan adegan |
+| [`muscle`](engine/muscle) | Menggerakkan: easing dan pegas |
+| [`skin`](engine/skin) | Menggambar: bentuk, warna, kanvas |
+| [`voice`](engine/voice) | Berbicara: teks dan font |
+| [`eye`](engine/eye) | Melihat: studio dengan timeline |
+| [`vein`](engine/vein) | Mengalirkan: ekspor MP4, PNG, dan audio |
+
+## Detak pertama
+
+Siapkan Blood 0.0.30, Clang 16+, dan FFmpeg. Di Windows, tambah Visual Studio Build Tools.
 
 ```powershell
-# Buka studio
+# Buka mata: studio yang memperbarui diri saat kode disimpan
 .\studio.ps1 first_beat
 
-# Ekspor ke MP4
+# Alirkan: ekspor ke MP4
 blood build first_beat.main -o out/first-beat.exe
 .\out\first-beat.exe -o out/first-beat.mp4
 ```
 
-## Contoh film
+## Resep satu film
 
 ```rust
 namespace hello
@@ -59,34 +74,25 @@ pub fn main() -> u8 {
 Simpan di `films/hello/main.blood`, lalu salin `package.blood` dari `films/first-beat/` dan ganti
 `name` serta `entry`-nya.
 
-## Buat film dengan Claude
+## Yang sudah lahir
 
-Buka repo ini di Claude Code, lalu minta saja, misalnya "buatkan video intro 10 detik untuk toko
-kopi". Skill [`hemo-film`](.claude/skills/hemo-film/SKILL.md) memandu Claude menulis film, memeriksa
-gambarnya, dan mengekspor MP4.
+<table>
+<tr>
+<td width="50%"><a href="docs/first-beat.mp4"><img src="docs/first-beat.webp" alt="First Beat: garis detak jantung, logo hemo, empat kartu beranimasi, dan penutup"></a></td>
+<td width="50%"><a href="docs/kopi-senja.mp4"><img src="docs/kopi-senja.webp" alt="Kopi Senja: matahari terbenam di belakang gelas, kopi dituang, lalu nama toko muncul"></a></td>
+</tr>
+<tr>
+<td align="center"><b>First Beat</b><br><a href="films/first-beat/film.blood">kode</a> · <a href="docs/first-beat.mp4">MP4</a></td>
+<td align="center"><b>Kopi Senja</b><br><a href="films/kopi-senja/film.blood">kode</a> · <a href="docs/kopi-senja.mp4">MP4</a></td>
+</tr>
+</table>
 
-<div align="center">
+## Diagnosis
 
-<a href="docs/kopi-senja.mp4"><img src="docs/kopi-senja.webp" width="800" alt="Kopi Senja: matahari terbenam di belakang gelas, kopi dituang, lalu nama toko muncul"></a>
+Masih bayi, dan belum bisa memakai foto, klip video, atau emoji. Daftar lengkapnya ada di
+[panduan](docs/panduan.md#batasan-saat-ini).
 
-*Kopi Senja, dibuat dengan skill ini. Klik untuk membuka MP4-nya, atau lihat [kodenya](films/kopi-senja/film.blood).*
+**Baca lanjut:** [Panduan](docs/panduan.md) untuk studio, ekspor, dan font ·
+[API](docs/api.md) untuk semua fungsi dan padanannya di Remotion
 
-</div>
-
-## Struktur
-
-```text
-engine/
-├─ heart/     waktu: frame dan adegan
-├─ muscle/    gerak: easing dan spring
-├─ skin/      gambar: bentuk, warna, canvas
-├─ voice/     teks dan font
-├─ eye/       studio
-└─ vein/      ekspor dan CLI
-films/        satu folder per video
-```
-
-## Dokumentasi
-
-- [Panduan](docs/panduan.md): studio, ekspor, font, dan batasan
-- [API](docs/api.md): semua fungsi dan padanannya di Remotion
+[^1]: Diukur pada First Beat di satu PC Windows. Film lain dan komputer lain bisa berbeda.
