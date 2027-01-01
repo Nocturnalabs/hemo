@@ -2,6 +2,12 @@
 
 What each version of hemo added, changed or fixed.
 
+## 0.8.0 - 2027-01-02
+
+### New
+
+- Look at a film sooner with `--draft`: half the width and height, a lower quality, and the same timing and sound. Side Street exports about three times faster. Without `-o` it goes to `out/film-draft.mp4` (IDEA-002).
+
 ## 0.7.0 - 2027-01-02
 
 ### New

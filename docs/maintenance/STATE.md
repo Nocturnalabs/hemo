@@ -1,7 +1,7 @@
 # State
 
-- Cycle: 2 (2027-01-02, mode FEATURE: IDEA-001; no audit)
-- Version: 0.7.0
+- Cycle: 3 (2027-01-02, mode FEATURE: IDEA-002; no audit)
+- Version: 0.8.0
 
 ## Areas
 
@@ -27,6 +27,7 @@
 - Start of cycle 1 (`dc648be`): 87 tests passed, 25 lint notes.
 - End of cycle 1: 91 tests passed, the same 25 lint notes, all seven films byte-identical.
 - End of cycle 2: 93 tests passed on Windows and Linux, the same 25 lint notes, all seven films byte-identical.
+- End of cycle 3: 94 tests passed on Windows and Linux, the same 25 lint notes, all seven films byte-identical.
 
 ## Next
 

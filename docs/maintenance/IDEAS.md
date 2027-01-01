@@ -12,15 +12,15 @@ Only approved ideas are built.
 - Kriteria selesai: Frames of a part equal the same frames of the full export before encoding; the sound lines up to within 10 ms; a range outside the film is refused with a clear message.
 - Selesai di versi: 0.7.0
 
-### IDEA-002: A quick draft export (recommended)
-- Status: USULAN
+### IDEA-002: A quick draft export
+- Status: SELESAI
 - Masalah: Since 0.6.1 draws faster, much of an export is FFmpeg at `-preset medium`. Drafts do not need that quality.
 - Solusi: `--draft` exports at half size with a fast preset. `draw_at` can already draw smaller. Touches `cli.blood` and `render.blood`.
 - Dampak / Usaha / Risiko / Skor: 3 / 1 / 1 / 4
 - Kriteria selesai: Side Street exports in under half the time; an export without `--draft` stays byte-identical.
-- Selesai di versi: -
+- Selesai di versi: 0.8.0
 
-### IDEA-003: Subtitles that light up word by word
+### IDEA-003: Subtitles that light up word by word (recommended)
 - Status: USULAN
 - Masalah: Short vertical videos often highlight the spoken word. WebVTT files can carry a time for each word, which hemo reads past since 0.6.1.
 - Solusi: Keep word times in `Cue`, and add a color for the current word to `Caption`, off by default. Touches `caption.blood`.
