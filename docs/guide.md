@@ -3,8 +3,8 @@
 ## Studio
 
 ```powershell
-.\studio.ps1 first_beat
-.\studio.ps1 first_beat -Audio song.mp3 -Port 5000
+.\studio.ps1 dress_up
+.\studio.ps1 dress_up -Audio song.mp3 -Port 5000
 ```
 
 The script opens `http://127.0.0.1:4477` and rebuilds the film whenever you save code or a file it uses.
@@ -22,17 +22,17 @@ Press Ctrl+C to stop.
 A thin red line on the timeline marks the frames that are ready. For a heavy film, lower the
 **Resolution**. The **Ratio** menu shows the film in [other shapes](#several-aspect-ratios). Only this computer can open the studio.
 
-Outside Windows, run `out/first-beat --studio` after building, and rebuild by hand.
+Outside Windows, run `out/dress-up --studio` after building, and rebuild by hand.
 
 ## Export
 
 ```sh
-blood build first_beat.main -o out/first-beat.exe
+blood build dress_up.main -o out/dress-up.exe
 
-out/first-beat.exe -o out/first-beat.mp4              # the whole film
-out/first-beat.exe --still 100 -o out/frame.png       # one frame
-out/first-beat.exe -o out/smooth.mp4 --blur 8         # with motion blur
-out/first-beat.exe -o out/song.mp4 --audio song.mp3   # with audio
+out/dress-up.exe -o out/dress-up.mp4              # the whole film
+out/dress-up.exe --still 100 -o out/frame.png       # one frame
+out/dress-up.exe -o out/smooth.mp4 --blur 8         # with motion blur
+out/dress-up.exe -o out/song.mp4 --audio song.mp3   # with audio
 ```
 
 The film decides the length: longer audio is cut, and shorter audio ends in silence.
@@ -61,7 +61,7 @@ f.canvas.clear(hemo.hex(0x0b0710))        // fills the space around the stage
 f.stage(1280.0, 720.0) { mut s => slides(mut s) }
 ```
 
-Among the example films, only Small Talk, Dress Up and Side Street adapt so far.
+Small Talk, Dress Up and Side Street all adapt this way.
 
 ## Many videos from one film
 
@@ -112,8 +112,7 @@ looks for missing files before it renders the first video.
 
 `pictures`, `clips` and `sounds` can use the fields too, such as `[film.photo]`.
 
-Watch one entry in the studio with `.\studio.ps1 promo -Data menu.json -Pick 2`. [Daily Menu](../films/daily-menu) is a
-complete example.
+Watch one entry in the studio with `.\studio.ps1 promo -Data menu.json -Pick 2`.
 
 ## Docker
 
@@ -121,10 +120,10 @@ Build the image once. It contains Blood, Clang and FFmpeg.
 
 ```powershell
 docker build -t hemo .
-docker run --rm -v "${PWD}/films:/hemo/films" -v "${PWD}/out:/hemo/out" hemo kopi-senja --blur 8
+docker run --rm -v "${PWD}/films:/hemo/films" -v "${PWD}/out:/hemo/out" hemo side-street --blur 8
 ```
 
-The result is `out/kopi-senja.mp4`, or a PNG with `--still N`. The font inside is DejaVu Sans, so text
+The result is `out/side-street.mp4`, or a PNG with `--still N`. The font inside is DejaVu Sans, so text
 looks different from a render on Windows. The studio is not available through Docker.
 
 ## Pictures

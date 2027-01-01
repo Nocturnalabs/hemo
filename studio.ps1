@@ -2,9 +2,9 @@
 .SYNOPSIS
   Opens the studio for a film, and rebuilds whenever a file in engine/ or films/ is saved.
 .EXAMPLE
-  .\studio.ps1 first_beat
+  .\studio.ps1 dress_up
 .EXAMPLE
-  .\studio.ps1 daily_menu -Data films/daily-menu/assets/menu.json -Pick 2
+  .\studio.ps1 promo -Data menu.json -Pick 2
 #>
 param(
     [Parameter(Mandatory)][ValidatePattern('^[a-z][a-z0-9_]*$')][string]$Film,

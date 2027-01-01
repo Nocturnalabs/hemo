@@ -1,9 +1,0 @@
-/// `daily_menu`: a hemo film.
-Package {
-    name: "daily_menu"
-    entry: "daily_menu.main"
-    deps: [
-        Dep { name: "hemo", caps: [.Clock, .Env, .Fs, .Net, .Process, .Scheduler, .Stdio] },
-        Dep { name: "motion", source: .Blood },
-    ]
-}

@@ -5,7 +5,7 @@
 **A video engine with organs.**<br>
 Code goes in, blood flows, MP4 comes out.
 
-<img src="docs/anatomy.webp" width="800" alt="Anatomy of hemo: eye for the studio, skin for shapes and color, muscle for motion, voice for text, heart for time, and vein for export">
+<img src="docs/anatomy.webp" width="800" alt="Anatomy of hemo: eye for the studio, skin for shapes and color, muscle for motion, bone for stickmen, voice for text and sound, lung for 2.5D worlds, heart for time, and vein for export">
 
 *Every organ is a folder. hemo drew this picture too ([source](films/anatomi/film.blood)).*
 
@@ -18,11 +18,11 @@ Code goes in, blood flows, MP4 comes out.
 | **Name** | hemo |
 | **Blood type** | [Blood](https://github.com/anomalyco/blood) 0.0.30 |
 | **Relatives** | Remotion |
-| **Age** | 0.4.0, making its first copies of itself |
+| **Age** | 0.5.0, walking, talking and dressing itself |
 | **License** | [MIT](LICENSE), free to use and change |
 | **Way of life** | Every frame is a function of its number |
 | **Allergies** | Rendering through a browser or GPU; it draws every shape and letter itself |
-| **Pulse** | A 10-second 720p video renders in about 2.5 seconds[^1] |
+| **Pulse** | A 15-second 720p video renders in about 5 seconds[^1] |
 
 ## Organs
 
@@ -43,11 +43,11 @@ Install Blood 0.0.30, Clang 16+ and FFmpeg. On Windows, add Visual Studio Build 
 
 ```powershell
 # Open the eye: a studio that refreshes whenever you save
-.\studio.ps1 first_beat
+.\studio.ps1 dress_up
 
 # Let it flow: export to MP4
-blood build first_beat.main -o out/first-beat.exe
-.\out\first-beat.exe -o out/first-beat.mp4
+blood build dress_up.main -o out/dress-up.exe
+.\out\dress-up.exe -o out/dress-up.mp4
 ```
 
 One film can come out [wide, square and tall](docs/guide.md#several-aspect-ratios) at once. Only have Docker? [Build it in a container](docs/guide.md#docker) instead.
@@ -77,7 +77,7 @@ pub fn main() -> u8 {
 }
 ```
 
-Save it as `films/hello/main.blood`, then copy `package.blood` from `films/first-beat/` and change its
+Save it as `films/hello/main.blood`, then copy `package.blood` from `films/dress-up/` and change its
 `name` and `entry`.
 
 ## Already born
@@ -101,26 +101,6 @@ Save it as `films/hello/main.blood`, then copy `package.blood` from `films/first
 <tr>
 <td colspan="2" align="center"><b>Dress Up</b>, the costumes that stickmen can wear, seen from all sides<br><a href="films/dress-up/film.blood">code</a> · <a href="docs/dress-up.mp4">MP4</a></td>
 </tr>
-<tr>
-<td colspan="2"><a href="docs/night-shift.mp4"><img src="docs/night-shift.webp" alt="Night Shift: a lighthouse turns its light over a night sea, a buoy rings its bell, then the title appears, with subtitles"></a></td>
-</tr>
-<tr>
-<td colspan="2" align="center"><b>Night Shift</b>, one video clip cut four ways, with music and subtitles<br><a href="films/night-shift/film.blood">code</a> · <a href="docs/night-shift.mp4">MP4 with sound</a> · <a href="films/lighthouse/film.blood">the clip is a hemo film too</a></td>
-</tr>
-<tr>
-<td colspan="2"><a href="docs/daily-menu.mp4"><img src="docs/daily-menu.webp" alt="Daily Menu: three vertical ads side by side, for a flat white, an iced matcha and a hibiscus lemonade, each with its own color, name and price"></a></td>
-</tr>
-<tr>
-<td colspan="2" align="center"><b>Daily Menu</b>, one film and a JSON file make a video for every drink<br><a href="films/daily-menu/film.blood">code</a> · <a href="films/daily-menu/assets/menu.json">data</a> · <a href="docs/daily-menu.mp4">MP4</a></td>
-</tr>
-<tr>
-<td width="50%"><a href="docs/first-beat.mp4"><img src="docs/first-beat.webp" alt="First Beat: a heartbeat line, the hemo logo, four animated cards and a closing shot"></a></td>
-<td width="50%"><a href="docs/kopi-senja.mp4"><img src="docs/kopi-senja.webp" alt="Kopi Senja: the sun sets behind a glass, coffee is poured, then the shop's name appears"></a></td>
-</tr>
-<tr>
-<td align="center"><b>First Beat</b><br><a href="films/first-beat/film.blood">code</a> · <a href="docs/first-beat.mp4">MP4</a></td>
-<td align="center"><b>Kopi Senja</b><br><a href="films/kopi-senja/film.blood">code</a> · <a href="docs/kopi-senja.mp4">MP4</a></td>
-</tr>
 </table>
 
 ## Diagnosis
@@ -137,4 +117,4 @@ organ.
 **Read on:** [Guide](docs/guide.md) to the studio, export, pictures, subtitles and fonts ·
 [API](docs/api.md) with every function next to its Remotion counterpart
 
-[^1]: Measured with First Beat on one Windows PC. Other films and computers will differ.
+[^1]: Measured with Dress Up on one Windows PC. Other films and computers will differ.

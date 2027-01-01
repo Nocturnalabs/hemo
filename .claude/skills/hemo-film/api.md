@@ -58,9 +58,9 @@ Mix colors with `c.mix(other, t)`.
 ## Pictures
 
 ```rust
-priv const LOGO: str = "films/kopi-senja/assets/logo.png"           // path from the repo root
+priv const LOGO: str = "films/rainy-day/assets/logo.png"           // path from the repo root
 
-fn pictures(film: KopiSenja) -> Vec<str> { [LOGO] }                 // in the Film impl, next to draw
+fn pictures(film: RainyDay) -> Vec<str> { [LOGO] }                 // in the Film impl, next to draw
 
 f.image(LOGO, x, y, w, h, hemo.Look { fit: .Contain })              // all of it, centered in the box
 f.image(PHOTO, 0.0, 0.0, f.w, f.h, hemo.Look { zoom: 1.0 + 0.1 * f.progress(), focus_y: 0.3 })
@@ -74,9 +74,9 @@ turn or scale a picture, put it in a group. `f.image_size(file)` gives `(width, 
 ## Video clips
 
 ```rust
-priv const SHOP: str = "films/kopi-senja/assets/shop.mp4"
+priv const SHOP: str = "films/rainy-day/assets/shop.mp4"
 
-fn clips(film: KopiSenja) -> Vec<str> { [SHOP] }                    // in the Film impl, next to draw
+fn clips(film: RainyDay) -> Vec<str> { [SHOP] }                    // in the Film impl, next to draw
 
 s.clip(SHOP, 0.0, 0.0, s.w, s.h, hemo.Look {}, hemo.Cut { from: 2.5 })   // starts with its scene
 s.clip(SHOP, x, y, w, h, hemo.Look { corner: 40.0 }, hemo.Cut { speed: 0.5, loops: true })
@@ -89,9 +89,9 @@ or music. Text over a clip needs a panel or gradient.
 ## Music and sound effects
 
 ```rust
-priv const SONG: str = "films/kopi-senja/assets/song.mp3"
+priv const SONG: str = "films/rainy-day/assets/song.mp3"
 
-fn sounds(film: KopiSenja) -> Vec<str> { [SONG, DING] }             // in the Film impl, next to draw
+fn sounds(film: RainyDay) -> Vec<str> { [SONG, DING] }             // in the Film impl, next to draw
 
 f.sound(SONG, hemo.Cut { volume: 0.4 * fade })                      // before the first scene
 s.sequence(20.0, 45.0) { mut g => g.sound(DING, hemo.Cut {}) }      // starts at frame 20 of the scene
@@ -179,9 +179,9 @@ let below = y + n.to_f32() * 52.0 * 1.3
 ## Subtitles
 
 ```rust
-priv const SRT: str = "films/kopi-senja/assets/kopi.srt"            // SRT or WebVTT, UTF-8
+priv const SRT: str = "films/rainy-day/assets/words.srt"            // SRT or WebVTT, UTF-8
 
-fn captions(film: KopiSenja) -> Vec<str> { [SRT] }                  // in the Film impl, next to draw
+fn captions(film: RainyDay) -> Vec<str> { [SRT] }                  // in the Film impl, next to draw
 
 f.captions(SRT, hemo.Caption {})                                    // last in draw, so nothing covers it
 ```
@@ -205,7 +205,7 @@ pub struct Menu { pub drink: str, pub price: str, pub iced: bool = false }   // 
 Start it in `main.blood` with `hemo.run_data(Menu { drink: "Sample", price: "$4" })`, put the list in
 `films/<name>/assets/`, and export with `--data <file> -o "out/{drink}.mp4"`. Use `text_block` or
 `f.voice.measure` for text from data, and check the longest entry with `--still 60 --pick <n>`. A struct
-with text fields cannot derive `Copy`. Example: `films/daily-menu/`.
+with text fields cannot derive `Copy`.
 
 ## Blood traps
 
@@ -220,5 +220,5 @@ with text fields cannot derive `Copy`. Example: `films/daily-menu/`.
   parallel and out of order, so everything comes from `now`.
 - Mark helpers and constants `priv`. Constants need a type: `priv const INK: u32 = 0x0b0710`.
 
-Longer example: `films/first-beat/film.blood`. For a compiler message you cannot place, search the
+Longer example: `films/side-street/film.blood`. For a compiler message you cannot place, search the
 installed `~/.blood/share/blood/skill/` with grep instead of reading it whole.

@@ -2,7 +2,7 @@
 
 What each version of hemo added, changed or fixed.
 
-## Unreleased
+## 0.5.0 - 2027-01-02
 
 ### New
 
@@ -22,6 +22,10 @@ What each version of hemo added, changed or fixed.
 ### Changed
 
 - Subtitles are now white letters with a black outline instead of white letters in a box. For the old look, use `hemo.Caption { edge: 0.0, back: hemo.hex(0x000000).fade(0.65) }`.
+
+### Removed
+
+- Example films First Beat, Kopi Senja, Daily Menu, Night Shift and Lighthouse. They are still in [version 0.4.0](https://github.com/Nocturnalabs/hemo/tree/v0.4.0/films), and everything they used still works.
 
 ## 0.4.0 - 2027-01-01
 

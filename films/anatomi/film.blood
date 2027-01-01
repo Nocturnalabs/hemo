@@ -19,17 +19,21 @@ impl hemo.Film for Anatomi {
         f.canvas.clear(hemo.hex(INK))
         f.canvas.fill(hemo.Path.rect(0.0, 0.0, f.w, f.h, 0.0), .Radial { center: hemo.pt(640.0, 430.0), radius: 620.0, a: hemo.hex(0x4a1022).fade(0.6 + 0.3 * beat(f.now)), b: hemo.hex(INK).fade(0.0) })
         body(mut f)
+        bone(mut f)
+        lung(mut f)
         vein(mut f)
         muscle(mut f)
         voice(mut f)
         eyes(mut f)
         heart(mut f)
-        label(mut f, -1.0, 186.0, hemo.pt(584.0, 186.0), "eye", "live studio")
-        label(mut f, -1.0, 387.0, hemo.pt(460.0, 387.0), "skin", "shapes and color")
-        label(mut f, -1.0, 560.0, hemo.pt(478.0, 560.0), "muscle", "motion and springs")
-        label(mut f, 1.0, 262.0, hemo.pt(672.0, 306.0), "voice", "text and subtitles")
-        label(mut f, 1.0, 430.0, hemo.pt(716.0, 448.0), "heart", "time and scenes")
-        label(mut f, 1.0, 604.0, hemo.pt(806.0, 604.0), "vein", "MP4 export")
+        label(mut f, -1.0, 150.0, hemo.pt(584.0, 186.0), "eye", "live studio")
+        label(mut f, -1.0, 310.0, hemo.pt(468.0, 382.0), "skin", "shapes and color")
+        label(mut f, -1.0, 470.0, hemo.pt(470.0, 530.0), "muscle", "motion and springs")
+        label(mut f, -1.0, 630.0, hemo.pt(624.0, 668.0), "bone", "stickmen that act")
+        label(mut f, 1.0, 190.0, hemo.pt(672.0, 306.0), "voice", "text and sound")
+        label(mut f, 1.0, 330.0, hemo.pt(708.0, 404.0), "lung", "2.5D worlds")
+        label(mut f, 1.0, 470.0, hemo.pt(704.0, 462.0), "heart", "time and scenes")
+        label(mut f, 1.0, 620.0, hemo.pt(806.0, 620.0), "vein", "MP4 export")
     }
 }
 
@@ -92,6 +96,32 @@ priv fn eyes(mut f: hemo.Frame) {
         let x = if side == 0 { 608.0 } else { 672.0 }
         f.canvas.fill(oval(x, 186.0, 20.0, 12.0 * open), solid(BONE))
         f.canvas.fill(oval(x + look, 186.0, 8.0, std.f32.min(8.0, 12.0 * open)), solid(0xb3122a))
+    }
+}
+
+/// Two lungs that breathe in and out once per loop.
+priv fn lung(mut f: hemo.Frame) {
+    let air = 1.0 + 0.05 * wave(f.now, 1.0, 0.0)
+    for d in [-1.0f32, 1.0] {
+        f.group(hemo.Pose { x: 640.0 + d * 66.0, y: 470.0, scale: air }) { mut g =>
+            let p = hemo.Path.new()
+            p.move_to(-d * 22.0, -62.0)
+            p.cubic_to(d * 8.0, -92.0, d * 48.0, -40.0, d * 54.0, 30.0)
+            p.cubic_to(d * 58.0, 84.0, d * 20.0, 78.0, -d * 20.0, 58.0)
+            p.close()
+            g.canvas.fill(p, .Linear { from: hemo.pt(0.0, -80.0), to: hemo.pt(0.0, 80.0), a: hemo.hex(0x8a2a44), b: hemo.hex(0x54182e) })
+            g.canvas.stroke(p, 3.0, .Solid(hemo.hex(BLOOD).fade(0.6)))
+        }
+    }
+}
+
+/// A spine that sways a little.
+priv fn bone(mut f: hemo.Frame) {
+    for i in 0..5u32 {
+        let y = 572.0 + i.to_f32() * 32.0
+        let x = 640.0 + 3.0 * wave(f.now, 1.0, i.to_f32() * 0.12)
+        f.canvas.fill(hemo.Path.rect(x - 11.0, y, 22.0, 24.0, 7.0), .Solid(hemo.hex(BONE).fade(0.9)))
+        f.canvas.fill(hemo.Path.rect(x - 25.0, y + 7.0, 50.0, 9.0, 4.5), .Solid(hemo.hex(BONE).fade(0.9)))
     }
 }
 

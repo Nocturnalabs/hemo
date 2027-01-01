@@ -1,6 +1,0 @@
-namespace first_beat
-
-/// `blood run first_beat.main -- -o out/first-beat.mp4`
-pub fn main() -> u8 {
-    provide { std.sys.Host, std.tasks.PoolTasks } { hemo.run(FirstBeat {}) }
-}

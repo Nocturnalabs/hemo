@@ -19,7 +19,7 @@ WORKDIR /hemo
 # Packages are fetched in their own layer, which is reused until their list changes.
 COPY workspace.blood package.lock ./
 COPY engine/package.blood engine/
-COPY films/first-beat/package.blood films/first-beat/
+COPY films/dress-up/package.blood films/dress-up/
 RUN blood pkg fetch
 COPY engine engine
 COPY films films
@@ -30,13 +30,13 @@ RUN blood check && blood test --engine native && touch /lolos
 
 FROM body AS render
 RUN mkdir -p out \
- && blood build first_beat.main -o out/first-beat \
- && out/first-beat -o out/first-beat.mp4 \
- && test "$(ffprobe -v error -count_packets -select_streams v:0 -show_entries stream=nb_read_packets -of csv=p=0 out/first-beat.mp4)" = 300
+ && blood build dress_up.main -o out/dress-up \
+ && out/dress-up -o out/dress-up.mp4 \
+ && test "$(ffprobe -v error -count_packets -select_streams v:0 -show_entries stream=nb_read_packets -of csv=p=0 out/dress-up.mp4)" = 456
 
 FROM scratch AS test
 COPY --from=tes /lolos /
-COPY --from=render /hemo/out/first-beat.mp4 /
+COPY --from=render /hemo/out/dress-up.mp4 /
 
 FROM body
 LABEL org.opencontainers.image.source="https://github.com/Nocturnalabs/hemo" \
@@ -45,5 +45,5 @@ LABEL org.opencontainers.image.source="https://github.com/Nocturnalabs/hemo" \
 COPY LICENSE ./
 COPY docker/hemo /usr/local/bin/hemo
 # Compiling once here makes every later render start faster.
-RUN chmod +x /usr/local/bin/hemo && blood build first_beat.main -o /tmp/warm && rm /tmp/warm
+RUN chmod +x /usr/local/bin/hemo && blood build dress_up.main -o /tmp/warm && rm /tmp/warm
 ENTRYPOINT ["hemo"]

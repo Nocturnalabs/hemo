@@ -12,9 +12,9 @@ Run the script with Bash from the repo root. `H=.claude/skills/hemo-film/scripts
 
 | Command | Does |
 |---|---|
-| `bash $H new kopi-senja` | Makes `films/kopi-senja/` with a small film that already builds |
-| `bash $H sheet kopi-senja` | Checks, builds, writes `out/kopi-senja.mp4` and a 12-frame contact sheet `out/kopi-senja-sheet.png` |
-| `bash $H still kopi-senja 45` | Writes frame 45 at full size to `out/kopi-senja-45.png` (after `sheet`) |
+| `bash $H new rainy-day` | Makes `films/rainy-day/` with a small film that already builds |
+| `bash $H sheet rainy-day` | Checks, builds, writes `out/rainy-day.mp4` and a 12-frame contact sheet `out/rainy-day-sheet.png` |
+| `bash $H still rainy-day 45` | Writes frame 45 at full size to `out/rainy-day-45.png` (after `sheet`) |
 
 Folder names use `-`; the package is the same name with `_`.
 
@@ -51,11 +51,11 @@ Folder names use `-`; the package is the same name with `_`.
 - Each line stays fully visible long enough to read: 1 second plus 0.3 seconds per word.
 - Things that enter also leave, or hold to the end. The last scene rests for about a second.
 - Two or three colors plus neutrals, and one thing per scene that draws the eye.
-- The look fits the subject. Do not reuse First Beat's red, hearts and particles by default.
+- The look fits the subject. Do not reuse the colors and places of the example films by default.
 
 ## What hemo cannot do yet
 
-No HDR video, no HEIC photos, no 3D, no blur filter, no emoji, TrueType fonts
+No HDR video, no HEIC photos, no 3D models, no blur filter, no emoji, TrueType fonts
 only. Draw objects from paths, or use picture and video files the user gives you. Extending the engine is a separate job; ask first.
 
 ## Exporting with more

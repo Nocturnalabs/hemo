@@ -21,11 +21,11 @@ jobs:
           sh .github/notes.sh "${TAG#v}" > out/notes.md
       - name: Check
         run: docker build --target test .
-      - name: Render Kopi Senja
+      - name: Render Side Street
         run: |
           docker build -t hemo .
-          docker run --rm -v "$PWD/out:/hemo/out" hemo kopi-senja
-          test -s out/kopi-senja.mp4
+          docker run --rm -v "$PWD/out:/hemo/out" hemo side-street
+          test -s out/side-street.mp4
       - name: Publish
         run: |
-          gh release create "$TAG" --verify-tag --title "hemo ${TAG#v}" --notes-file out/notes.md out/kopi-senja.mp4
+          gh release create "$TAG" --verify-tag --title "hemo ${TAG#v}" --notes-file out/notes.md out/side-street.mp4

@@ -1,5 +1,0 @@
-[
-  { "drink": "Flat White", "note": "Two shots, silky milk", "price": "$4.00", "color": "#b98458" },
-  { "drink": "Iced Matcha", "note": "Whisked to order", "price": "$5.50", "color": "#8fb35a", "iced": true },
-  { "drink": "Hibiscus Lemonade", "note": "Tart, cold, a little wild", "price": "$4.75", "color": "#d6456a", "iced": true }
-]

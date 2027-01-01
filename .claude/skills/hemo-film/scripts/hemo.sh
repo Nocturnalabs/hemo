@@ -7,7 +7,7 @@ die() { echo "hemo.sh: $*" >&2; exit 1; }
 
 cmd=${1:-}; name=${2:-}
 [[ $cmd =~ ^(new|sheet|still)$ ]] || die "usage: hemo.sh new|sheet|still <film-name> [frame]"
-[[ $name =~ ^[a-z][a-z0-9]*(-[a-z0-9]+)*$ ]] || die "film name must look like kopi-senja"
+[[ $name =~ ^[a-z][a-z0-9]*(-[a-z0-9]+)*$ ]] || die "film name must look like rainy-day"
 pkg=${name//-/_}
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) ext=.exe ;; *) ext= ;; esac
 exe=out/$name$ext
@@ -21,8 +21,8 @@ new)
     [[ -e $dir ]] && die "$dir already exists"
     type=$(awk -F- '{for (i = 1; i <= NF; i++) printf "%s%s", toupper(substr($i, 1, 1)), substr($i, 2)}' <<<"$name")
     mkdir -p "$dir"
-    sed -e "s/first_beat/$pkg/g" -e "1s/.*/\/\/\/ \`$pkg\`: a hemo film./" films/first-beat/package.blood > "$dir/package.blood"
-    sed -e "s/first_beat/$pkg/g" -e "s/first-beat/$name/g" -e "s/FirstBeat/$type/g" films/first-beat/main.blood > "$dir/main.blood"
+    sed -e "s/dress_up/$pkg/g" -e "1s/.*/\/\/\/ \`$pkg\`: a hemo film./" films/dress-up/package.blood > "$dir/package.blood"
+    sed -e "s/dress_up/$pkg/g" -e "s/dress-up/$name/g" -e "s/DressUp/$type/g" films/dress-up/main.blood > "$dir/main.blood"
     cat > "$dir/film.blood" <<BLOOD
 /// $type: say what the film shows.
 namespace $pkg

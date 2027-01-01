@@ -1,9 +1,0 @@
-/// `lighthouse`: a hemo film.
-Package {
-    name: "lighthouse"
-    entry: "lighthouse.main"
-    deps: [
-        Dep { name: "hemo", caps: [.Clock, .Env, .Fs, .Net, .Process, .Scheduler, .Stdio] },
-        Dep { name: "motion", source: .Blood },
-    ]
-}
