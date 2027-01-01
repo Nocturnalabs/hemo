@@ -59,6 +59,20 @@ pub fn main() -> u8 {
 Simpan di `films/hello/main.blood`, lalu salin `package.blood` dari `films/first-beat/` dan ganti
 `name` serta `entry`-nya.
 
+## Buat film dengan Claude
+
+Buka repo ini di Claude Code, lalu minta saja, misalnya "buatkan video intro 10 detik untuk toko
+kopi". Skill [`hemo-film`](.claude/skills/hemo-film/SKILL.md) memandu Claude menulis film, memeriksa
+gambarnya, dan mengekspor MP4.
+
+<div align="center">
+
+<a href="docs/kopi-senja.mp4"><img src="docs/kopi-senja.webp" width="800" alt="Kopi Senja: matahari terbenam di belakang gelas, kopi dituang, lalu nama toko muncul"></a>
+
+*Kopi Senja, dibuat dengan skill ini. Klik untuk membuka MP4-nya, atau lihat [kodenya](films/kopi-senja/film.blood).*
+
+</div>
+
 ## Struktur
 
 ```text

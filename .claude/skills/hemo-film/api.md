@@ -1,0 +1,93 @@
+# Writing film.blood
+
+Coordinates are pixels from the top left, Y down. All numbers are `f32`: write `3.0`, and use
+`i.to_f32()` on integers. Times are frames, not seconds.
+
+## Time
+
+| Call | Gives |
+|---|---|
+| `f.now`, `f.len`, `f.fps`, `f.w`, `f.h` | Current frame (restarts at 0 in each scene), scene length, speed, size |
+| `f.seconds()`, `f.progress()` | `now / fps`; 0 to 1 through the scene |
+| `f.scene("name", from, len) { mut s => ... }` | Runs only in that stretch; named in the studio |
+| `f.sequence(from, len) { mut s => ... }` | The same without a name |
+
+Call every scene without an `if` around it. The studio lists the ones it meets on frame 0.
+
+## Motion
+
+| Call | Gives |
+|---|---|
+| `hemo.interpolate(t, t0, t1, a, b)` | Straight line from a to b, held outside the range |
+| `hemo.ease(t, t0, t1, a, b, motion.Ease.glide())` | The same with a curve |
+| `hemo.spring(now, fps, start, seconds, bounce)` | 0 to 1, overshooting when `bounce` > 0 (0.2 calm, 0.5 lively) |
+| `hemo.random(seed)` | Fixed noise from 0 to 1; `seed` is a `u32` |
+| `hemo.lerp(a, b, t)`, `hemo.clamp01(x)` | Helpers |
+
+Curves: `motion.Ease.glide()`, `.snap()`, `.whip()`, `.crisp()`, `.exit()`, or a variant such as
+`motion.Ease.CubicInOut`. Math: `std.f32.sin`, `cos`, `floor`, `abs`, `min`, `max`, `std.f32.TAU`.
+
+## Drawing
+
+Later shapes cover earlier ones.
+
+```rust
+f.canvas.clear(hemo.hex(0x0b0710))                                  // whole screen, first
+f.canvas.fill(hemo.Path.rect(x, y, w, h, corner), paint)
+f.canvas.fill(hemo.Path.circle(x, y, radius), paint)
+f.canvas.stroke(path, width, paint)                                 // round ends
+f.canvas.stroke(path, width, paint, 0.0, t)                         // draws the line on as t goes 0 to 1
+f.glow { mut g => g.canvas.fill(path, paint) }                      // adds light
+
+let p = hemo.Path.new()
+p.move_to(x, y)                                                     // also line_to, quad_to, cubic_to, close
+```
+
+Paint: `.Solid(hemo.hex(0xff8a3d).fade(0.5))`,
+`.Linear { from: hemo.pt(0.0, 0.0), to: hemo.pt(0.0, 300.0), a: color, b: color }`,
+`.Radial { center: hemo.pt(x, y), radius: 400.0, a: color, b: color.fade(0.0) }`.
+A soft glow is a `.Radial` that fades to 0. Gradient points use the same
+coordinates as the path's points: a box from y 100 to 400 needs a gradient from 100 to 400.
+Mix colors with `c.mix(other, t)`.
+
+## Groups
+
+```rust
+f.group(hemo.Pose { x: 640.0, y: 360.0, scale: pop, rotate: 8.0, alpha: 0.9 }) { mut g =>
+    // (0, 0) is now the point (640, 360); rotate is in degrees and turns around it
+}
+```
+
+Draw an object around (0, 0), then place it with a group. Every `Pose` field is optional. `alpha`
+fades each shape separately, so overlapping shapes show through each other mid-fade: keep fades
+short, or slide and scale instead.
+
+## Text
+
+```rust
+f.text("Halo", x, y, hemo.Type { size: 90.0, weight: .Bold, align: .Center, tracking: 2.0 }, paint)
+f.text_each("Halo", x, y, hemo.Type { size: 90.0 }, paint) { i =>   // i counts letters from 0
+    let t = hemo.spring(now, fps, i.to_f32() * 3.0, 0.5, 0.4)
+    hemo.Pose { y: (1.0 - t) * 60.0, alpha: t }
+}
+```
+
+`y` is the baseline: to center text on a point, add about a third of its size. Widths:
+`f.voice.measure(words, style)`. A line of Segoe UI Bold is roughly 0.56 × size × letters wide;
+measure anything that might not fit.
+
+## Blood traps
+
+- **Inside a closure, use its own frame.** In `f.group(...) { mut g => ... }` draw with `g`, never `f`.
+- **Copy what `text_each` needs first**: `let now = g.now`, `let fps = g.fps`. Its closure cannot
+  read the frame.
+- **Call helpers with `mut`**: `cup(mut g, 1.0)` for `priv fn cup(mut f: hemo.Frame, size: f32)`.
+- **Do not name arguments** in calls; only struct fields take names.
+- **Enum shorthand needs a known type.** `.Solid(...)` works as an argument; in a `let`, write
+  `let p: hemo.Paint = .Solid(...)`.
+- **No `+=` on captured variables** in closures, and no clock or real randomness: frames render in
+  parallel and out of order, so everything comes from `now`.
+- Mark helpers and constants `priv`. Constants need a type: `priv const INK: u32 = 0x0b0710`.
+
+Longer example: `films/first-beat/film.blood`. For a compiler message you cannot place, search the
+installed `~/.blood/share/blood/skill/` with grep instead of reading it whole.

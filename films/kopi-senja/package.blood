@@ -1,0 +1,9 @@
+/// `kopi_senja`: a hemo film.
+Package {
+    name: "kopi_senja"
+    entry: "kopi_senja.main"
+    deps: [
+        Dep { name: "hemo", caps: [.Clock, .Env, .Fs, .Net, .Process, .Scheduler, .Stdio] },
+        Dep { name: "motion", source: .Blood },
+    ]
+}

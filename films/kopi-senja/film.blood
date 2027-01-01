@@ -1,0 +1,133 @@
+/// Kopi Senja: an intro for a coffee shop, from sunset to the first cup.
+namespace kopi_senja
+
+priv const DUSK: u32 = 0x3a1f3d
+priv const NIGHT: u32 = 0x1a1226
+priv const AMBER: u32 = 0xf29a4a
+priv const CREAM: u32 = 0xfff0d9
+priv const COFFEE: u32 = 0x4a2414
+priv const TABLE: f32 = 590.0
+/// The glass stands here and the sun sets behind it, which keeps the words on the right clear.
+priv const LEFT: f32 = 360.0
+
+@derive(Copy)
+pub struct KopiSenja {}
+
+impl hemo.Film for KopiSenja {
+    fn reel(film: KopiSenja) -> hemo.Reel { hemo.Reel { w: 1280, h: 720, fps: 30, frames: 300 } }
+
+    fn draw(film: KopiSenja, mut f: hemo.Frame) {
+        sky(mut f)
+        f.scene("senja", 0.0, 92.0) { mut s => evening(mut s) }
+        // Ends exactly where "nama" begins: both draw the glass, and two would flash.
+        f.scene("tuang", 82.0, 102.0) { mut s => pour(mut s) }
+        f.scene("nama", 184.0, 116.0) { mut s => name(mut s) }
+    }
+}
+
+priv fn solid(rgb: u32) -> hemo.Paint { .Solid(hemo.hex(rgb)) }
+
+/// Rises from 0 to 1 when a scene opens and falls back before it ends.
+priv fn presence(s: hemo.Frame, fade: f32) -> f32 {
+    std.f32.min(hemo.interpolate(s.now, 0.0, fade, 0.0, 1.0), hemo.interpolate(s.now, s.len - fade, s.len - 1.0, 1.0, 0.0))
+}
+
+/// The sun sets through the whole film, and the sky darkens with it.
+priv fn sky(mut f: hemo.Frame) {
+    let late = hemo.ease(f.now, 0.0, 230.0, 0.0, 1.0, motion.Ease.CubicInOut)
+    let top = hemo.hex(DUSK).mix(hemo.hex(NIGHT), late)
+    let low = hemo.hex(0xe8703f).mix(hemo.hex(0x6b2f45), late)
+    f.canvas.clear(top)
+    f.canvas.fill(hemo.Path.rect(0.0, 0.0, f.w, TABLE, 0.0), .Linear { from: hemo.pt(0.0, 60.0), to: hemo.pt(0.0, TABLE), a: top, b: low })
+    let y = hemo.lerp(300.0, 800.0, late)
+    f.canvas.fill(hemo.Path.circle(LEFT, y, 420.0), .Radial { center: hemo.pt(LEFT, y), radius: 420.0, a: hemo.hex(AMBER).fade(0.55), b: hemo.hex(AMBER).fade(0.0) })
+    f.canvas.fill(hemo.Path.circle(LEFT, y, 130.0), solid(0xffc06b))
+    f.canvas.fill(hemo.Path.rect(0.0, TABLE, f.w, f.h - TABLE, 0.0), .Linear { from: hemo.pt(0.0, TABLE), to: hemo.pt(0.0, f.h), a: hemo.hex(0x2a1420), b: hemo.hex(0x140a12) })
+}
+
+priv fn evening(mut s: hemo.Frame) {
+    let show = presence(s, 10.0)
+    let rise = hemo.ease(s.now, 0.0, 22.0, 30.0, 0.0, motion.Ease.glide())
+    s.group(hemo.Pose { y: rise, alpha: show }) { mut g =>
+        g.text("Hari ini sudah panjang.", 560.0, 340.0, hemo.Type { size: 56.0, weight: .Bold }, solid(CREAM))
+    }
+}
+
+/// The inside of a glass standing on y = 0, filled up to `level` (0 to 1).
+priv fn inside(level: f32) -> hemo.Path {
+    let p = hemo.Path.new()
+    let top = -12.0 - 218.0 * level
+    let wide = 64.0 + 26.0 * level
+    p.move_to(-64.0, -12.0)
+    p.line_to(64.0, -12.0)
+    p.line_to(wide, top)
+    p.line_to(-wide, top)
+    p.close()
+    p
+}
+
+priv fn glass(mut f: hemo.Frame, level: f32) {
+    f.canvas.fill(inside(1.0), .Solid(hemo.hex(CREAM).fade(0.14)))
+    if level > 0.0 {
+        f.canvas.fill(inside(level), .Linear { from: hemo.pt(0.0, -230.0), to: hemo.pt(0.0, 0.0), a: hemo.hex(0xa8602f), b: hemo.hex(COFFEE) })
+    }
+    let rim = hemo.Path.new()
+    rim.move_to(-96.0, -250.0)
+    rim.line_to(-72.0, -4.0)
+    rim.line_to(72.0, -4.0)
+    rim.line_to(96.0, -250.0)
+    f.canvas.stroke(rim, 8.0, .Solid(hemo.hex(CREAM).fade(0.85)))
+}
+
+priv fn steam(mut f: hemo.Frame, strength: f32) {
+    let now = f.now
+    for k in 0..3u32 {
+        let x = (k.to_f32() - 1.0) * 42.0
+        let p = hemo.Path.new()
+        for i in 0..16u32 {
+            let u = i.to_f32() / 15.0
+            let sway = std.f32.sin(u * 5.0 - now * 0.09 + k.to_f32() * 1.7) * 14.0 * u
+            if i == 0 { p.move_to(x + sway, -270.0) } else { p.line_to(x + sway, -270.0 - u * 110.0) }
+        }
+        f.canvas.stroke(p, 7.0, .Linear { from: hemo.pt(0.0, -270.0), to: hemo.pt(0.0, -380.0), a: hemo.hex(CREAM).fade(0.5 * strength), b: hemo.hex(CREAM).fade(0.0) })
+    }
+}
+
+priv fn pour(mut s: hemo.Frame) {
+    let slide = hemo.spring(s.now, s.fps, 0.0, 0.6, 0.2)
+    let level = hemo.ease(s.now, 26.0, 84.0, 0.0, 0.88, motion.Ease.QuadInOut)
+    s.group(hemo.Pose { x: LEFT, y: TABLE + (1.0 - slide) * 320.0 }) { mut g =>
+        // The stream falls in from above, then its tail follows it down.
+        let head = hemo.interpolate(g.now, 16.0, 26.0, -620.0, -12.0)
+        let tail = hemo.interpolate(g.now, 78.0, 88.0, -620.0, -200.0)
+        if g.now > 16.0 && g.now < 88.0 {
+            g.canvas.fill(hemo.Path.rect(-7.0, tail, 14.0, head - tail, 7.0), solid(0x8a4a24))
+        }
+        glass(mut g, level)
+    }
+    let show = hemo.interpolate(s.now, 14.0, 26.0, 0.0, 1.0) * hemo.interpolate(s.now, 90.0, 101.0, 1.0, 0.0)
+    let rise = hemo.ease(s.now, 14.0, 34.0, 30.0, 0.0, motion.Ease.glide())
+    s.group(hemo.Pose { x: 560.0, y: rise, alpha: show }) { mut g =>
+        g.text("Duduk dulu.", 0.0, 340.0, hemo.Type { size: 76.0, weight: .Bold }, solid(CREAM))
+        g.text("Kopinya sedang dituang.", 0.0, 400.0, hemo.Type { size: 38.0 }, solid(AMBER))
+    }
+}
+
+priv fn name(mut s: hemo.Frame) {
+    let now = s.now
+    let fps = s.fps
+    s.group(hemo.Pose { x: LEFT, y: TABLE }) { mut g =>
+        glass(mut g, 0.88)
+        steam(mut g, hemo.interpolate(now, 4.0, 40.0, 0.0, 1.0))
+    }
+    s.text_each("Kopi Senja", 560.0, 370.0, hemo.Type { size: 112.0, weight: .Bold }, solid(CREAM)) { i =>
+        let t = hemo.spring(now, fps, 12.0 + i.to_f32() * 2.5, 0.5, 0.3)
+        hemo.Pose { y: (1.0 - t) * 70.0, alpha: t }
+    }
+    let line = hemo.Path.new()
+    line.move_to(566.0, 404.0)
+    line.line_to(1110.0, 404.0)
+    s.canvas.stroke(line, 5.0, solid(AMBER), 0.0, hemo.ease(now, 36.0, 58.0, 0.0, 1.0, motion.Ease.glide()))
+    let seen = hemo.interpolate(now, 48.0, 62.0, 0.0, 1.0)
+    s.text("Teman menunggu malam", 564.0, 462.0, hemo.Type { size: 38.0 }, .Solid(hemo.hex(CREAM).fade(seen)))
+}
