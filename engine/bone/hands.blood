@@ -27,9 +27,9 @@ pub fn Hands.point(height: f32) -> Hands {
     Hands { right: spot(c * 0.95, s * 0.95, 0.15), right_bend: -1.0 }
 }
 /// The right hand waves as `seconds` go by.
-pub fn Hands.wave(seconds: f32) -> Hands { Hands { right: spot(0.6 + 0.2 * std.f32.sin(seconds * 13.0), -0.66, 0.15), right_bend: -1.0 } }
+pub fn Hands.wave(seconds: f32) -> Hands { Hands { right: spot(0.86 + 0.16 * std.f32.sin(seconds * 13.0), -0.48, 0.1), right_bend: -1.0 } }
 /// The right hand holds the chin.
-pub fn Hands.think() -> Hands { Hands { left: spot(0.3, 0.6, 0.42), right: spot(-0.22, -0.16, 0.5), right_bend: -1.0 } }
+pub fn Hands.think() -> Hands { Hands { left: spot(0.3, 0.6, 0.42), right: spot(-0.14, -0.26, 0.6), right_bend: -1.0 } }
 /// Looks at a watch on the left arm.
 pub fn Hands.watch() -> Hands { Hands { left: spot(0.34, 0.22, 0.55), left_bend: 0.2 } }
 

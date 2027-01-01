@@ -10,14 +10,14 @@ priv struct Hairdo { kind: Hair, locks: Vec<Lock> }
 priv fn hair_of(kind: Hair) -> Hairdo {
     let locks: Vec<Lock> = []
     match kind {
-        .Tuft => { for (v, out, r) in [(-1.02f32, 16.0f32, 9.0f32), (-1.2, 19.0, 8.0), (-1.36, 15.0, 5.5), (-1.43, 8.0, 3.0)] { locks.push(Lock { across: 0.25, v, out, r }) } }
+        .Tuft => { for (v, out, r) in [(-1.0f32, 16.0f32, 9.0f32), (-1.16, 19.0, 8.0), (-1.3, 15.0, 5.5), (-1.36, 8.0, 3.0)] { locks.push(Lock { across: 0.25, v, out, r }) } }
         .Curls => {
-            for i in 0..9u32 { locks.push(Lock { across: i.to_f32() * 0.698 + 0.35, v: -0.5 - 0.12 * (i % 2).to_f32(), out: 36.0, r: 13.0 }) }
-            for i in 0..6u32 { locks.push(Lock { across: i.to_f32() * 1.047, v: -1.0, out: 21.0, r: 14.0 }) }
-            for i in 0..5u32 { locks.push(Lock { across: 1.9 + i.to_f32() * 0.62, v: 0.0, out: 36.0, r: 12.0 }) }
-            locks.push(Lock { across: 0.0, v: -1.22, out: 0.0, r: 15.0 })
+            for i in 0..9u32 { locks.push(Lock { across: i.to_f32() * 0.698 + 0.35, v: -0.68 - 0.1 * (i % 2).to_f32(), out: 40.0, r: 14.0 }) }
+            for i in 0..6u32 { locks.push(Lock { across: i.to_f32() * 1.047, v: -1.0, out: 23.0, r: 15.0 }) }
+            for i in 0..5u32 { locks.push(Lock { across: 1.9 + i.to_f32() * 0.62, v: 0.0, out: 41.0, r: 13.0 }) }
+            locks.push(Lock { across: 0.0, v: -1.15, out: 0.0, r: 16.0 })
         }
-        .Beanie => locks.push(Lock { across: 0.0, v: -1.62, out: 0.0, r: 8.5 })
+        .Beanie => locks.push(Lock { across: 0.0, v: -1.58, out: 0.0, r: 8.5 })
         .Bob | .Bald => {}
     }
     Hairdo { kind, locks: move locks }
@@ -27,13 +27,13 @@ priv fn hair_of(kind: Hair) -> Hairdo {
 priv fn hairline(kind: Hair, across: f32) -> f32 {
     let a = std.f32.abs(nearest(across))
     match kind {
-        .Beanie => -0.34
+        .Beanie => -0.52
         .Bob => {
             let t = ramp(a, pt(0.75, 1.15))
-            lerp(-0.5 + 0.1 * a, 0.78, t)
+            lerp(-0.64 + 0.1 * a, 0.78, t)
         }
-        .Curls => lerp(-0.5, 0.5, ramp(a, pt(1.25, 1.9)))
-        _ => lerp(-0.5 - 0.07 * std.f32.sin(nearest(across) * 7.0), 0.5, ramp(a, pt(1.15, 1.95)))
+        .Curls => lerp(-0.62, 0.5, ramp(a, pt(1.25, 1.9)))
+        _ => lerp(-0.63 - 0.06 * std.f32.sin(nearest(across) * 7.0), 0.5, ramp(a, pt(1.15, 1.95)))
     }
 }
 
@@ -45,9 +45,9 @@ priv fn ramp(x: f32, over: Pt) -> f32 {
 /// How wide the shell is at height `v`.
 priv fn shell(kind: Hair, v: f32) -> f32 {
     match kind {
-        .Bob => if v > -0.25 { 43.5 + 2.0 * clamp01(v) } else { 43.5 * std.f32.pow(std.f32.max(0.0, 1.0 - std.f32.pow((-0.25 - v) / 0.98, 2.2)), 0.455) }
-        .Beanie => if v > -0.5 { 40.5 } else { 40.5 * std.f32.pow(std.f32.max(0.0, 1.0 - std.f32.pow((-0.5 - v) / 1.0, 2.2)), 0.455) }
-        _ => skull(v / 1.1) * 1.07
+        .Bob => if v > -0.25 { 47.5 + 2.0 * clamp01(v) } else { 47.5 * std.f32.pow(std.f32.max(0.0, 1.0 - std.f32.pow((-0.25 - v) / 0.98, 2.2)), 0.455) }
+        .Beanie => if v > -0.5 { 45.5 } else { 45.5 * std.f32.pow(std.f32.max(0.0, 1.0 - std.f32.pow((-0.5 - v) / 1.0, 2.2)), 0.455) }
+        _ => skull(v / 1.09) * 1.07
     }
 }
 
@@ -55,7 +55,7 @@ priv fn crown(kind: Hair) -> f32 {
     match kind {
         .Bob => -1.23
         .Beanie => -1.5
-        _ => -1.1
+        _ => -1.09
     }
 }
 
@@ -126,12 +126,12 @@ priv fn front_hair(mut f: Frame, who: Actor, h: Hairdo, way: f32, sun: (f32, f32
         let pale = shine(who.hair_color, 0.35)
         let band: Vec<Round> = []
         let fold = Path.new()
-        for (i, v) in [(0u32, -0.3f32), (1, -0.66)] {
+        for (i, v) in [(0u32, -0.5f32), (1, -0.8)] {
             for k in 0..31u32 {
                 let t = k.to_f32() / 30.0
                 let (s, c) = std.f32.sin_cos(((if i == 0 { t } else { 1.0 - t }) - 0.5) * 3.1415927)
-                let x = 42.0 * s
-                let y = v * SKULL + 42.0 * c * DIP
+                let x = 47.0 * s
+                let y = v * SKULL + 47.0 * c * DIP
                 if i == 0 && k == 0 { fold.move_to(x, y) } else { fold.line_to(x, y) }
             }
         }

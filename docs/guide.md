@@ -226,7 +226,8 @@ one and fade it out. If everything together gets too loud, the export says where
 
 ## Characters
 
-`f.actor` draws a person with their feet at a point. `Actor` is how they look, `Act` is what they do in
+`f.actor` draws a stickman with their feet at a point: a big round head, a small body, and limbs of a
+single line, all with volume, so they can turn all the way around. `Actor` is how they look, `Act` is what they do in
 this frame:
 
 ```rust
@@ -244,7 +245,7 @@ fn draw(film: Promo, mut f: hemo.Frame) {
 }
 ```
 
-- **Looks:** `hair` is `.Bald`, `.Tuft`, `.Curls`, `.Bob` or `.Beanie`. Set the colors `skin`, `shirt`, `pants`, `shoes` and `hair_color`, and give each character another `seed`, so that they blink at different times.
+- **Looks:** `hair` is `.Bald`, `.Tuft`, `.Curls`, `.Bob` or `.Beanie`. Set the colors `shirt`, `pants`, `hair_color`, `skin` (white unless you change it) and `ink` for the lines, and give each character another `seed`, so that they blink at different times.
 - **Faces:** `calm`, `happy`, `angry`, `sad`, `shocked`, `smug` and `bored`. `Face.mix` goes from one to another.
 - **Hands:** `rest`, `hips`, `shrug`, `point`, `wave`, `think` and `watch`, with `Hands.mix`.
 - **Turning:** `turn` is in degrees: 0 faces us, 90 faces right, 180 faces away and -90 faces left. `head` turns the head on top of that, and `sun` says where the light comes from.

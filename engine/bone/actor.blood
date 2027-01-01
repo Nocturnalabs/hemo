@@ -1,5 +1,5 @@
-/// Bone: characters with joints. Every part has a place in space, so they can be seen from all sides,
-/// and is drawn with a thick outline and soft shading.
+/// Bone: stick people. They have big round heads, and arms and legs of a single line, but every part has
+/// a place in space, so they can be seen from all sides.
 namespace hemo
 
 @derive(Copy, Eq)
@@ -8,12 +8,12 @@ pub enum Hair { Bald, Tuft, Curls, Bob, Beanie }
 /// What a character looks like.
 @derive(Copy)
 pub struct Actor {
-    pub skin: Color = Color { r: 0.96, g: 0.76, b: 0.6 }
-    pub shirt: Color = Color { r: 0.16, g: 0.55, b: 0.58 }
-    pub pants: Color = Color { r: 0.2, g: 0.24, b: 0.38 }
-    pub shoes: Color = Color { r: 0.93, g: 0.9, b: 0.84 }
-    pub hair: Hair = Hair.Tuft
-    pub hair_color: Color = Color { r: 0.3, g: 0.17, b: 0.12 }
+    pub skin: Color = Color { r: 1.0, g: 1.0, b: 1.0 }
+    pub shirt: Color = Color { r: 0.93, g: 0.24, b: 0.3 }
+    pub pants: Color = Color { r: 0.2, g: 0.22, b: 0.34 }
+    pub hair: Hair = Hair.Bald
+    pub hair_color: Color = Color { r: 0.36, g: 0.2, b: 0.13 }
+    /// The color of the outlines, the limbs and the face.
     pub ink: Color = Color { r: 0.09, g: 0.07, b: 0.1 }
     /// Tells characters apart, so that they do not blink and breathe together.
     pub seed: u32 = 1
@@ -51,12 +51,14 @@ pub struct Act {
 
 // A character is drawn 200 units tall, with its feet on y = 0. In here, y points down.
 priv const TALL: f32 = 200.0
-priv const HIP: f32 = -56.0
-priv const SHOULDER: f32 = -106.0
-priv const HEAD: f32 = -150.0
-priv const ARM: f32 = 56.0
-priv const STEP: f32 = 46.0
-priv const LINE: f32 = 3.6
+priv const HIP: f32 = -50.0
+priv const SHOULDER: f32 = -108.0
+priv const HEAD: f32 = -154.0
+priv const ARM: f32 = 52.0
+priv const STEP: f32 = 44.0
+/// How thick arms and legs are.
+priv const STICK: f32 = 5.6
+priv const LINE: f32 = 4.2
 /// How far down the picture one unit toward us is. We look at people from slightly above.
 priv const DIP: f32 = 0.12
 
@@ -101,10 +103,10 @@ pub fn Frame.actor(mut f: Frame, who: Actor, x: f32, y: f32, height: f32, act: A
         let first: f32 = if way.0 > 0.0 { 1.0 } else { -1.0 }
         for side in [first, -first] {
             let foot = foot_at(steps + (if side > 0.0 { 1.0 } else { 0.0 }))
-            let sole = spot(side * lerp(12.5, 9.0, walk), -5.0 - foot.y * walk - jump, foot.x * walk)
-            let top = spot(side * 11.0, hip - 4.0, 0.0)
+            let sole = spot(side * lerp(11.0, 7.0, walk), -3.0 - foot.y * walk - jump, foot.x * walk)
+            let top = spot(side * 9.0, hip - 2.0, 0.0)
             let knee = spot((top.x + sole.x) / 2.0 + side * flat * 12.0, (top.y + sole.y) / 2.0, sole.z / 2.0 + 2.0 + walk * (3.0 + foot.y * 0.7) + flat * 10.0)
-            leg(mut g, who, top, knee, sole, way, sun)
+            leg(mut g, who, top, knee, sole, way)
         }
         g.group(Pose { y: hip, rotate: act.lean }) { mut b =>
             // From here on, y = 0 is the hip.
@@ -116,8 +118,6 @@ pub fn Frame.actor(mut f: Frame, who: Actor, x: f32, y: f32, height: f32, act: A
             let far = if left.depth(way) < right.depth(way) { [left, right] } else { [right, left] }
             // An arm is behind the body, before it, or even before the head, as when it holds the chin.
             for a in far { if a.depth(way) < -4.0 { arm(mut b, who, a, way, sun) } }
-            let skin = who.skin.mix(act.flush_color, clamp01(act.flush))
-            inked(mut b, hull([Round { x: 0.0, y: rise + 4.0, rx: 7.5, ry: 3.0 }, Round { x: 0.0, y: rise - 12.0, rx: 7.5, ry: 3.0 }]), .Solid(shade(skin, 0.25)), who.ink)
             torso(mut b, who, rise, wide, way, sun)
             for a in far { if a.depth(way) >= -4.0 && !a.covers(way) { arm(mut b, who, a, way, sun) } }
             b.group(Pose { y: rise + (HEAD - SHOULDER) - breath * 0.5, rotate: act.tilt }) { mut h => head(mut h, who, act, seconds, sun) }
@@ -173,14 +173,11 @@ priv fn inked(mut f: Frame, path: Path, paint: Paint, ink: Color) {
     f.canvas.stroke(path, LINE, .Solid(ink))
 }
 
-/// A bendy, round limb from `a` to `c` that passes through `b`.
-priv fn limb(mut f: Frame, a: Pt, b: Pt, c: Pt, width: f32, color: Color, ink: Color, sun: (f32, f32)) {
-    f.canvas.stroke(bow(a, b, c, pt(0.0, 0.0)), width + LINE * 2.0, .Solid(ink))
-    f.canvas.stroke(bow(a, b, c, pt(0.0, 0.0)), width, .Solid(shade(color, 0.36)))
-    let back = clamp01(0.5 - sun.1 * 0.5)
-    let off = pt(sun.0 * width * 0.13, -width * 0.1)
-    f.canvas.stroke(bow(a, b, c, off), width * 0.72, .Solid(shade(color, 0.12 * back)))
-    f.canvas.stroke(bow(a, b, c, pt(off.x * 1.9, off.y * 1.9)), width * 0.24, .Solid(shine(color, 0.13 * (1.0 - back))))
+/// A bendy stick from `a` to `c` that passes through `b`.
+priv fn limb(mut f: Frame, a: Pt, b: Pt, c: Pt, ink: Color) {
+    f.canvas.stroke(bow(a, b, c, pt(0.0, 0.0)), STICK, .Solid(ink))
+    // A faint glint makes it a round stick instead of a flat line.
+    f.canvas.stroke(bow(a, b, c, pt(-0.5, -0.7)), STICK * 0.2, .Solid(shine(ink, 0.3)))
 }
 
 priv fn bow(a: Pt, b: Pt, c: Pt, by: Pt) -> Path {
@@ -190,17 +187,15 @@ priv fn bow(a: Pt, b: Pt, c: Pt, by: Pt) -> Path {
     p
 }
 
-priv fn leg(mut f: Frame, who: Actor, hip: Spot, knee: Spot, foot: Spot, way: (f32, f32), sun: (f32, f32)) {
-    limb(mut f, seen(hip, way).0, seen(knee, way).0, seen(spot(foot.x, foot.y - 5.0, foot.z), way).0, 11.0, who.pants, who.ink, sun)
+priv fn leg(mut f: Frame, who: Actor, hip: Spot, knee: Spot, foot: Spot, way: (f32, f32)) {
+    limb(mut f, seen(hip, way).0, seen(knee, way).0, seen(spot(foot.x, foot.y - 1.0, foot.z), way).0, who.ink)
+    // A small foot that shows which way they go.
     let rounds: Vec<Round> = []
-    // A heel, an instep and a toe, each on a flat sole.
-    for (z, up, r) in [(-5.0f32, 6.0f32, 7.5f32), (2.0, 7.0, 8.2), (12.0, 3.0, 7.6)] {
+    for (z, r) in [(-1.0f32, 3.2f32), (9.0, 3.8)] {
         let (at, _) = seen(spot(foot.x, foot.y, foot.z + z), way)
-        rounds.push(Round { x: at.x, y: at.y - up + 5.0, rx: r, ry: 5.0 })
-        rounds.push(Round { x: at.x, y: at.y + 4.5, rx: r, ry: 0.8 })
+        rounds.push(Round { x: at.x, y: at.y, rx: r + 0.6, ry: r * 0.8 })
     }
-    let (middle, _) = seen(spot(foot.x, foot.y, foot.z + 3.0), way)
-    inked(mut f, hull(rounds), round_paint(who.shoes, middle.x, middle.y - 2.0, 12.0, sun), who.ink)
+    f.canvas.fill(hull(rounds), .Solid(who.ink))
 }
 
 /// An arm in space.
@@ -214,7 +209,7 @@ priv fn Limb.depth(a: Limb, way: (f32, f32)) -> f32 { (seen(a.from, way).1 + 2.0
 priv fn Limb.covers(a: Limb, way: (f32, f32)) -> bool { a.to.y < a.from.y && a.depth(way) > 6.0 }
 
 priv fn bend_arm(side: f32, rise: f32, wide: f32, hand: Spot, bend: f32, swing: f32, walk: f32) -> Limb {
-    let from = spot(side * 19.0 * wide, rise + 9.0, 0.0)
+    let from = spot(side * 15.5 * wide, rise + 13.0, 0.0)
     let want = spot(hand.x * (1.0 - 0.45 * walk), hand.y - 0.12 * std.f32.abs(swing), hand.z + swing)
     let long = std.f32.sqrt(want.x * want.x + want.y * want.y + want.z * want.z)
     let k = ARM / std.f32.max(long, 1.0)
@@ -237,29 +232,47 @@ priv fn bend_arm(side: f32, rise: f32, wide: f32, hand: Spot, bend: f32, swing: 
 
 priv fn arm(mut f: Frame, who: Actor, a: Limb, way: (f32, f32), sun: (f32, f32)) {
     let (end, _) = seen(a.to, way)
-    limb(mut f, seen(a.from, way).0, seen(a.by, way).0, end, 10.0, who.shirt, who.ink, sun)
-    inked(mut f, oval(end.x, end.y, 7.8, 7.8), round_paint(who.skin, end.x, end.y, 7.8, sun), who.ink)
+    limb(mut f, seen(a.from, way).0, seen(a.by, way).0, end, who.ink)
+    f.canvas.fill(oval(end.x, end.y, 5.4, 5.4), .Solid(who.ink))
+    f.canvas.fill(oval(end.x + sun.0 * 1.6, end.y - 1.9, 1.5, 1.2), .Solid(shine(who.ink, 0.45)))
 }
 
 /// Half the width and half the depth of the chest at `u`, from 0 at the hip to 1 at the shoulders.
-priv fn chest(u: f32, wide: f32) -> (f32, f32) { (lerp(25.0, 17.0, u * u) * wide, lerp(17.0, 11.0, u * u) * wide) }
+priv fn chest(u: f32, wide: f32) -> (f32, f32) { (lerp(23.0, 14.0, u * u) * wide, lerp(18.0, 11.0, u * u) * wide) }
 
 priv fn torso(mut f: Frame, who: Actor, rise: f32, wide: f32, way: (f32, f32), sun: (f32, f32)) {
     let rounds: Vec<Round> = []
     for i in 0..5u32 {
         let u = i.to_f32() / 4.0
         let (w, d) = chest(u, wide)
-        rounds.push(Round { x: 0.0, y: lerp(3.0, rise + 4.0, u), rx: std.f32.hypot(w * way.1, d * way.0), ry: lerp(4.0, 6.0, u) })
+        rounds.push(Round { x: 0.0, y: lerp(1.0, rise + 5.0, u), rx: std.f32.hypot(w * way.1, d * way.0), ry: lerp(6.0, 7.0, u) })
     }
-    inked(mut f, hull(rounds), round_paint(who.shirt, 0.0, rise * 0.55, 30.0 * wide, sun), who.ink)
+    let body = hull(rounds)
+    f.canvas.fill(body, round_paint(who.shirt, 0.0, rise * 0.55, 30.0 * wide, sun))
+    // Trousers are a band around the bottom, whose edge bends with the belly.
+    let (w, d) = chest(0.12, wide)
+    let r = std.f32.hypot(w * way.1, d * way.0)
+    let belt = Path.new()
+    for i in 0..21u32 {
+        let (s, c) = std.f32.sin_cos((i.to_f32() / 20.0 - 0.5) * 3.1415927)
+        if i == 0 { belt.move_to(r * s, c * 3.0 - 5.0) } else { belt.line_to(r * s, c * 3.0 - 5.0) }
+    }
+    let base = rounds[0]
+    for i in 0..21u32 {
+        let (s, c) = std.f32.sin_cos((0.5 - i.to_f32() / 20.0) * 3.1415927)
+        belt.line_to(base.x + base.rx * s, base.y + base.ry * c)
+    }
+    belt.close()
+    f.canvas.fill(belt, round_paint(who.pants, 0.0, -2.0, 28.0 * wide, sun))
+    f.canvas.stroke(body, LINE, .Solid(who.ink))
     // A zip in front and a seam behind show how far the body has turned.
-    for (front, width, strength) in [(1.0f32, 2.4f32, 0.6f32), (-1.0, 1.8, 0.3)] {
+    for (front, width, strength) in [(1.0f32, 2.2f32, 0.55f32), (-1.0, 1.6, 0.25)] {
         if way.1 * front < 0.08 { continue }
         let line = Path.new()
         for i in 0..7u32 {
             let u = 0.02 + i.to_f32() / 6.0 * 0.8
             let (_, d) = chest(u, wide)
-            let (at, _) = seen(spot(0.0, lerp(3.0, rise + 4.0, u) + 2.0, d * front), way)
+            let (at, _) = seen(spot(0.0, lerp(-3.0, rise + 5.0, u), d * front), way)
             if i == 0 { line.move_to(at.x, at.y) } else { line.line_to(at.x, at.y) }
         }
         f.canvas.stroke(line, width, .Solid(who.ink.fade(strength)))

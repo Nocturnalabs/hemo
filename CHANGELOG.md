@@ -6,7 +6,7 @@ What each version of hemo added, changed or fixed.
 
 ### New
 
-- Characters with volume, with `f.actor`: they turn all the way around, walk without sliding, blink, pull faces, gesture and jump. Choose their hair, skin and clothes.
+- Stickmen with volume, with `f.actor`: they have big round heads and limbs of a single line, and they turn all the way around, walk without sliding, blink, pull faces, gesture and jump. Choose their hair and colors.
 - A 2.5D world, with `f.world` and `hemo.View`: a camera that circles people, trees and blocks through 360 degrees, with sunlight and shadows, and without a GPU.
 - Outlined text, with `f.text_edge`.
 - Mouths that follow a recording in any language, with `f.say`.

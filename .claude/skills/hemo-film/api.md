@@ -118,7 +118,7 @@ f.actor(hemo.Actor { hair: .Curls, seed: 2 }, x, feet_y, height, hemo.Act {
 })
 ```
 
-Hair: Bald, Tuft, Curls, Bob, Beanie. Faces: calm, happy, angry, sad, shocked, smug, bored. Hands: rest,
+`f.actor` draws a stickman: a white ball head, a small colored body, black stick limbs. Hair: Bald (default), Tuft, Curls, Bob, Beanie. Faces: calm, happy, angry, sad, shocked, smug, bored. Hands: rest,
 hips, shrug, point(height), wave(seconds), think, watch. Call `f.say` before the scenes, so that cuts do
 not restart the voice. `turn` is in degrees: 0 faces us, 90 right, 180 away.
 
