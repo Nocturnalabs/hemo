@@ -31,11 +31,16 @@ blood build dress_up.main -o out/dress-up.exe
 
 out/dress-up.exe -o out/dress-up.mp4              # the whole film
 out/dress-up.exe --still 100 -o out/frame.png       # one frame
+out/dress-up.exe --from 5 --to 8 -o out/part.mp4    # only these seconds
 out/dress-up.exe -o out/smooth.mp4 --blur 8         # with motion blur
 out/dress-up.exe -o out/song.mp4 --audio song.mp3   # with audio
 ```
 
 The film decides the length: longer audio is cut, and shorter audio ends in silence.
+
+`--from` and `--to` are seconds of the film, and either can be left out. The part looks and sounds like the same
+stretch of the whole film, also with `--audio`, so it is a quick way to check one scene with motion blur. Both work
+with `--ratio` and `--data` too.
 
 An existing output file is overwritten.
 

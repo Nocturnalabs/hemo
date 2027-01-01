@@ -67,6 +67,7 @@ No speech: voices are recordings from the user, or mumbles. No HDR video, no HEI
 
 ```sh
 out/<name>.exe -o out/<name>.mp4 --audio lagu.mp3 --blur 8
+out/<name>.exe --from 5 --to 8 -o out/<name>-part.mp4   # only these seconds, with their sound
 ```
 
 `--blur` multiplies render time by its number. Outputs are overwritten. On macOS and Linux the

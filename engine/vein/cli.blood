@@ -3,10 +3,14 @@ namespace hemo
 
 @derive(cli.Command)
 pub struct Options {
-    @cli.Command(short: "o", help: "Output file; out/film.mp4 by default, or out/film.png with --still")
+    @cli.Command(short: "o", help: "Output file; out/film.mp4 by default, out/film.png with --still, out/film-part.mp4 with --from or --to")
     out: Option<str>
     @cli.Command(help: "Render only this frame, as a PNG")
     still: Option<u64>
+    @cli.Command(help: "Export from this second of the film on", default: "")
+    from: str
+    @cli.Command(help: "Export up to this second of the film", default: "")
+    to: str
     @cli.Command(help: "Motion blur samples per frame, 1 to 16", default: "1")
     blur: u64
     @cli.Command(help: "Audio file to put under the video", default: "")
@@ -26,7 +30,33 @@ pub struct Options {
 /// The file that `-o` names, or the usual one.
 priv fn out_file(o: Options) -> str {
     if o.out is .Some(name) { return name.clone() }
-    if o.still is .Some(_) { "out/film.png" } else { "out/film.mp4" }
+    if o.still is .Some(_) { "out/film.png" } else if is_part(o) { "out/film-part.mp4" } else { "out/film.mp4" }
+}
+
+priv fn is_part(o: Options) -> bool { !o.from.is_empty() || !o.to.is_empty() }
+
+/// What is wrong with `--from` and `--to`.
+priv struct BadPart { why: str }
+
+/// The frames that `--from` and `--to` ask for: the first one, and the one after the last.
+priv fn part_of(r: Reel, from: str, to: str) -> (u64, u64) fails { BadPart } {
+    let first = read_second(r, from, "--from", 0)?
+    let end = read_second(r, to, "--to", r.frames)?
+    if end <= first { fail BadPart { why: "there is nothing to export: --to must be later than --from, and --from before the end" } }
+    (first, end)
+}
+
+/// The frame nearest to a second given as text, or `usual` without any.
+priv fn read_second(r: Reel, text: str, flag: str, usual: u64) -> u64 fails { BadPart } {
+    if text.is_empty() { return usual }
+    let seconds = std.num.parse_f64(text) catch { std.Malformed { .. } => -1.0 }
+    if !(seconds >= 0.0 && seconds < 1.0e9) { fail BadPart { why: "$flag needs a number of seconds, such as 2.5" } }
+    let n = std.f64.round(seconds * r.fps.to_f64()).to_u64()
+    if n > r.frames {
+        let long = "${r.frames.to_f64() / r.fps.to_f64()}"
+        fail BadPart { why: "$flag $text is past the end; the film is ${long.strip_suffix(".0") ?? long} seconds long" }
+    }
+    n
 }
 
 /// Parses the command line, renders `film` and returns the exit code.
@@ -42,6 +72,7 @@ pub fn run<F: Film + std.Shareable>(film: F) -> u8
 priv fn make<F: Film + std.Shareable>(film: F, o: Options, out: str) -> u8
     needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.tasks.Tasks }
 {
+    if is_part(o) && (o.studio || o.still is .Some(_)) { return complain("--from and --to are for exporting a video; leave them out with --still and --studio") }
     let sizes = read_ratios(film.reel(), o.ratio) catch { BadRatio { text } => return complain("'$text' is not an aspect ratio; write two whole numbers, such as 9:16") }
     if o.studio { return make_one(film, sizes[0], o, out) }
     for r in sizes {
@@ -61,6 +92,7 @@ priv fn make_one<F: Film + std.Shareable>(film: F, r: Reel, o: Options, out: str
         let voice = Voice.load()?
         let files = Album.load(film.pictures(), film.captions())?
         r.check()?
+        let (from, to) = part_of(r, o.from, o.to)?
         files.load_clips(film.clips(), r)?
         files.load_sounds(film.sounds())?
         files.load_voices(film.voices())?
@@ -89,13 +121,14 @@ priv fn make_one<F: Film + std.Shareable>(film: F, r: Reel, o: Options, out: str
         if o.still is .Some(n) {
             std.sys.Fs.write(out, render_still(film, r, voice, album, n, o.blur)?)?
         } else {
-            render_video(film, r, voice, album, out, o.audio, o.blur)?
+            render_video(film, r, voice, album, out, o.audio, o.blur, from, .Some(to))?
         }
         std.sys.Stdio.eprintln("hemo: wrote $out in ${timer.elapsed_ms()} ms")
         0
     } catch {
         std.sys.IoError { path, .. } => complain("cannot open or run '$path'")
         text.font.Error { .. } => complain("a font could not be read; set HEMO_FONT and HEMO_FONT_BOLD to TrueType files")
+        BadPart { why } => complain(why)
         RenderError.BadReel => complain("the reel needs even sides, at least one frame, and 1 to 240 fps")
         RenderError.NoSuchFrame { last } => complain("the last frame is $last")
         RenderError.Ffmpeg { log } => complain("FFmpeg failed: $log")

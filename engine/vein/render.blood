@@ -136,12 +136,13 @@ pub fn render_still<F: Film + std.Shareable>(film: F, r: Reel, voice: Voice, alb
     image.png_encode(image.Image { w: r.w, h: r.h, pixels: render_frame(film, r, voice, album, number, blur)? })?
 }
 
-priv fn ffmpeg_args(r: Reel, out: str, audio: str) -> Vec<str> {
+/// `skip` is the film frame at which the pictures begin, when `audio` begins with the film.
+priv fn ffmpeg_args(r: Reel, out: str, audio: str, skip: u64) -> Vec<str> {
     let a: Vec<str> = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
     a.append_move(["-f", "rawvideo", "-pix_fmt", "rgba", "-s", "${r.w}x${r.h}", "-r", "${r.fps}", "-i", "-"])
     if !audio.is_empty() { 
         // Silence fills up a short sound, so the sound never decides how long the film is.
-        a.append_move(["-i", audio.clone(), "-map", "0:v", "-map", "1:a:0", "-af", "apad", "-c:a", "aac", "-b:a", "192k", "-shortest"])
+        a.append_move(["-i", audio.clone(), "-map", "0:v", "-map", "1:a:0", "-af", "${from_frame(skip, r)},apad", "-c:a", "aac", "-b:a", "192k", "-shortest"])
      }
     a.append_move(["-vf", "scale=out_color_matrix=bt709:out_range=tv", "-c:v", "libx264", "-preset", "medium", "-crf", "16"])
     a.append_move(["-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"])
@@ -150,27 +151,30 @@ priv fn ffmpeg_args(r: Reel, out: str, audio: str) -> Vec<str> {
 }
 
 /// Renders the whole film to an MP4 at `out`, replacing any file there. Frames are drawn in
-/// parallel, a small batch at a time, and written in order.
-pub fn render_video<F: Film + std.Shareable>(film: F, r: Reel, voice: Voice, album: Shared<Album>, out: str, audio: str, blur: u64)
+/// parallel, a small batch at a time, and written in order. `from` and `to` export only those frames,
+/// without `to` itself, and the sound that goes with them.
+pub fn render_video<F: Film + std.Shareable>(film: F, r: Reel, voice: Voice, album: Shared<Album>, out: str, audio: str, blur: u64, from: u64 = 0, to: Option<u64> = .None)
     needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks }
     fails { RenderError, std.sys.IoError }
 {
     r.check()?
-    let heard = prepare_clips(film, r, voice, album, 0, r.frames)?
+    let last = std.num.min(to ?? r.frames, r.frames)
+    if from >= last { fail .NoSuchFrame { last: r.frames - 1 } }
+    let heard = prepare_clips(film, r, voice, album, from, last)?
     let own = "out/.clips/mix-${std.sys.Process.pid()}.wav"
-    let sound = mix_sound(album, r, heard, audio, own)?
-    let child = std.sys.spawn_stdin(std.sys.argv_command(ffmpeg_args(r, out, sound)))?
+    let sound = mix_sound(album, r, heard, audio, own, from)?
+    let child = std.sys.spawn_stdin(std.sys.argv_command(ffmpeg_args(r, out, sound, if sound == own { 0 } else { from })))?
     // Enough frames at once to keep every thread busy, but no more than a quarter of a gigabyte of them.
     let size = r.w.to_u64() * r.h.to_u64() * 4
     let batch_len = std.num.clamp(std.tasks.Tasks.width() * 3, 1, std.num.max(std.num.min(268435456 / size, 64), 1))
-    let at: u64 = 0
+    let at = from
     let broken = false
     let lost = ""
     let gone = ""
     // While FFmpeg takes one batch, the next one is drawn.
     let ready: Vec<Result<Vec<u8>, RenderError>> = []
-    while (at < r.frames || ready.len() > 0) && !broken {
-        let end = std.num.min(at + batch_len, r.frames)
+    while (at < last || ready.len() > 0) && !broken {
+        let end = std.num.min(at + batch_len, last)
         let batch: Vec<u64> = []
         for n in at..end { batch.push(n) }
         ready = scope {
@@ -188,7 +192,7 @@ pub fn render_video<F: Film + std.Shareable>(film: F, r: Reel, voice: Voice, alb
             next.join_ok()
         }
         at = end
-        if batch.len() > 0 { std.sys.Stdio.eprintln("hemo: frame $at / ${r.frames}") }
+        if batch.len() > 0 { std.sys.Stdio.eprintln("hemo: frame ${at - from} / ${last - from}") }
     }
     let done = std.sys.PipeChild.close(move child)?
     if sound == own { std.sys.Fs.remove(own)? }

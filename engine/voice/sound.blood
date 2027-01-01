@@ -30,9 +30,9 @@ priv fn hear(track: u64, clock: f32, now: f32, fps: f32, cut: Cut) -> Heard {
     Heard { track, speed, loops: cut.loops, base: (cut.from.to_f64() / speed.to_f64() - began) * RATE.to_f64(), gain: cut.volume }
 }
 
-/// Joins what each frame hears into stretches. A clip drawn twice at once, such as over its own
+/// Joins what each frame from `from` on hears into stretches. A clip drawn twice at once, such as over its own
 /// backdrop, is heard once.
-priv fn join_sounds(frames: Vec<Vec<Heard>>) -> Vec<Sound> {
+priv fn join_sounds(frames: Vec<Vec<Heard>>, from: u64 = 0) -> Vec<Sound> {
     let sounds: Vec<Sound> = []
     for n in 0..frames.len() {
         for h in frames[n] {
@@ -40,16 +40,16 @@ priv fn join_sounds(frames: Vec<Vec<Heard>>) -> Vec<Sound> {
             for i in 0..sounds.len() {
                 if known || !sounds[i].what.follows(h) { continue }
                 let end = sounds[i].first + sounds[i].gains.len()
-                if end == n {
+                if end == from + n {
                     sounds[i].gains.push(h.gain)
                     known = true
-                } else if end == n + 1 {
+                } else if end == from + n + 1 {
                     let last = sounds[i].gains.len() - 1
                     sounds[i].gains[last] = std.f32.max(sounds[i].gains[last], h.gain)
                     known = true
                 }
             }
-            if !known { sounds.push(Sound { what: h, first: n, gains: [h.gain] }) }
+            if !known { sounds.push(Sound { what: h, first: from + n, gains: [h.gain] }) }
         }
     }
     sounds
@@ -69,8 +69,9 @@ priv fn gain_at(s: Sound, i: u64, j: u64, len: u64) -> f32 {
 }
 
 /// Adds a stretch to `mix`. `pcm` holds 16-bit stereo that starts at sample `skip` of the clip's
-/// sound; `whole` is how long that sound is, and where a looping clip starts over.
-priv fn add_sound(mut mix: Vec<f32>, s: Sound, pcm: [u8], skip: u64, whole: u64, fps: u64) {
+/// sound; `whole` is how long that sound is, and where a looping clip starts over. `mix` begins at the
+/// film's sample `origin`.
+priv fn add_sound(mut mix: Vec<f32>, s: Sound, pcm: [u8], skip: u64, whole: u64, fps: u64, origin: u64 = 0) {
     let base = std.f64.round(s.what.base).to_i64()
     for i in 0..s.gains.len() {
         let start = frame_sample(s.first + i, fps)
@@ -85,7 +86,7 @@ priv fn add_sound(mut mix: Vec<f32>, s: Sound, pcm: [u8], skip: u64, whole: u64,
             }
             if place < skip { continue }
             let p = (place - skip) * 4
-            let q = (start + j) * 2
+            let q = (start + j - origin) * 2
             if p + 4 > pcm.len() || q + 2 > mix.len() { continue }
             let g = gain_at(s, i, j, len) / 32768.0
             mix[q] += sample(pcm, p) * g
@@ -142,15 +143,23 @@ priv fn tempo(speed: f32) -> str {
     if left == 1.0 { out } else { "$out,adelay=1024S:all=1,atempo=$left" }
 }
 
+/// The FFmpeg sound filter that drops what comes before film frame `from`.
+priv fn from_frame(from: u64, r: Reel) -> str {
+    if from == 0 { "anull" } else { "atrim=start=${from.to_f64() / r.fps.to_f64()},asetpts=PTS-STARTPTS" }
+}
+
 /// Mixes every sound and clip, plus the file `audio` if there is one, into a WAV at `to`.
 /// Returns the file to play under the film: `to`, or just `audio` when nothing in it sounds.
-pub fn mix_sound(album: Shared<Album>, r: Reel, frames: Vec<Vec<Heard>>, audio: str, to: str) -> str
+/// `frames` may be a part of the film that begins at frame `from`. `to` then begins there too, while `audio`
+/// still begins with the film.
+pub fn mix_sound(album: Shared<Album>, r: Reel, frames: Vec<Vec<Heard>>, audio: str, to: str, from: u64 = 0) -> str
     needs { std.sys.Fs, std.sys.Process, std.sys.Stdio }
     fails { RenderError, std.sys.IoError }
 {
     let fps = r.fps.to_u64()
     let mix: Vec<f32> = []
-    for s in join_sounds(frames) {
+    let origin = frame_sample(from, fps)
+    for s in join_sounds(frames, from) {
         // A speed that changes in every frame has no steady sound to play.
         if s.gains.len() < 2 || s.what.speed > 100.0 { continue }
         let (name, seconds, loud, alone) = album.with { a => (a.tracks[s.what.track].name.clone(), a.tracks[s.what.track].seconds, a.tracks[s.what.track].loud, a.tracks[s.what.track].alone) }
@@ -164,11 +173,11 @@ pub fn mix_sound(album: Shared<Album>, r: Reel, frames: Vec<Vec<Heard>>, audio: 
             high = whole
         }
         if low >= high { continue }
-        let from = low.to_f64() * speed / RATE.to_f64()
+        let begin = low.to_f64() * speed / RATE.to_f64()
         let len = (high - low).to_f64() * speed / RATE.to_f64()
         let args: Vec<str> = ["ffmpeg", "-hide_banner", "-loglevel", "error"]
-        if !alone { args.append_move(["-ss", "$from", "-t", "${len + 0.1}"]) }
-        let part = if alone { ",atrim=start=$from:duration=${len + 0.1},asetpts=PTS-STARTPTS" } else { "" }
+        if !alone { args.append_move(["-ss", "$begin", "-t", "${len + 0.1}"]) }
+        let part = if alone { ",atrim=start=$begin:duration=${len + 0.1},asetpts=PTS-STARTPTS" } else { "" }
         args.append_move(["-i", name.clone(), "-map", "0:a:0", "-af", "${even_sound()}$part,apad=pad_dur=0.1${tempo(s.what.speed)}"])
         args.append_move(["-ac", "2", "-ar", "$RATE", "-f", "s16le", "-"])
         let cmd = std.sys.argv_command(args)
@@ -176,13 +185,13 @@ pub fn mix_sound(album: Shared<Album>, r: Reel, frames: Vec<Vec<Heard>>, audio: 
         cmd.stderr = .Capture
         let said = std.sys.run_bytes(cmd, (high - low) * 4 + 4_000_000)?
         if !(said.status is .Code(0)) { fail RenderError.Ffmpeg { log: said.stderr.to_str() catch { _ => "the sound of '$name' could not be read" } } }
-        if mix.len() == 0 { mix = Vec.filled(frame_sample(r.frames, fps) * 2, 0.0) }
-        add_sound(mut mix, s, said.stdout, low, whole, fps)
+        if mix.len() == 0 { mix = Vec.filled((frame_sample(from + frames.len(), fps) - origin) * 2, 0.0) }
+        add_sound(mut mix, s, said.stdout, low, whole, fps, origin)
     }
     if mix.len() == 0 { return audio.clone() }
     for i in 0..mix.len() {
         if std.f32.abs(mix[i]) > 1.02 {
-            std.sys.Stdio.eprintln("hemo: the sound is too loud and may distort from ${i / 2 / RATE} s; lower a volume there")
+            std.sys.Stdio.eprintln("hemo: the sound is too loud and may distort from ${(origin + i / 2) / RATE} s; lower a volume there")
             break
         }
     }
@@ -193,7 +202,7 @@ pub fn mix_sound(album: Shared<Album>, r: Reel, frames: Vec<Vec<Heard>>, audio: 
     }
     let clips = "$to.clips"
     std.sys.Fs.write(clips, wav(mix))?
-    let said = run_tool(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", clips.clone(), "-i", audio.clone(), "-filter_complex", "[0:a][1:a:0]amix=inputs=2:duration=first:normalize=0", "-ar", "$RATE", "-ac", "2", "-f", "wav", to.clone()])?
+    let said = run_tool(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", clips.clone(), "-i", audio.clone(), "-filter_complex", "[1:a:0]${from_frame(from, r)}[under];[0:a][under]amix=inputs=2:duration=first:normalize=0", "-ar", "$RATE", "-ac", "2", "-f", "wav", to.clone()])?
     std.sys.Fs.remove(clips)?
     if !(said.status is .Code(0)) { fail RenderError.Ffmpeg { log: said.stderr.clone() } }
     to.clone()

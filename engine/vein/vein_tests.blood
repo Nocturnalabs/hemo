@@ -91,7 +91,7 @@ test "an export never replaces one of the film's own files" {
         let pixels: Vec<u8> = Vec.filled(64, 255)
         std.sys.Fs.write(own, image.png_encode(image.Image { w: 4, h: 4, pixels: move pixels })?)?
         let before = std.sys.Fs.read(own)?
-        let o = Options { out: .None, still: .Some(0), blur: 1, audio: "", data: "", pick: .None, ratio: "", studio: false, port: 4477 }
+        let o = Options { out: .None, still: .Some(0), from: "", to: "", blur: 1, audio: "", data: "", pick: .None, ratio: "", studio: false, port: 4477 }
         // The same file by another name.
         assert make(OwnFilm {}, o, "out/../out/.clips/own.png") == 1
         assert std.sys.Fs.read(own)? == before
@@ -112,10 +112,13 @@ impl Film for OwnFilm {
 }
 
 test "a still does not land on the film's MP4" {
-    let o = Options { out: .None, still: .None, blur: 1, audio: "", data: "", pick: .None, ratio: "", studio: false, port: 4477 }
+    let o = Options { out: .None, still: .None, from: "", to: "", blur: 1, audio: "", data: "", pick: .None, ratio: "", studio: false, port: 4477 }
     assert out_file(o) == "out/film.mp4"
     o.still = .Some(5)
     assert out_file(o) == "out/film.png"
+    o.still = .None
+    o.to = "3"
+    assert out_file(o) == "out/film-part.mp4"
     o.out = .Some("out/a.png")
     assert out_file(o) == "out/a.png"
 }
@@ -220,5 +223,94 @@ test "a film sees its shape, and a stage fits into the middle of it" {
         for (row, white) in [(0u64, false), (7, false), (8, true), (23, true), (24, false)] { assert (square[row * 32 * 4] == 255) == white && square[row * 32 * 4 + 1] == 255 }
         let tall = render_frame(film, in_ratio(film.reel(), 9, 16), voice, album, 0, 1)?
         assert tall[0] == 0 && tall[2] == 255
+    }
+}
+
+/// `--from` and `--to` as frames of a film of ten seconds, or what is wrong with them.
+priv fn part(from: str, to: str) -> str {
+    let (a, b) = part_of(Reel { fps: 30, frames: 300 }, from, to) catch { BadPart { why } => return "bad $why" }
+    "$a-$b"
+}
+
+test "a part is given in seconds and has to lie inside the film" {
+    for (from, to, frames) in [("", "", "0-300"), ("2.5", "", "75-300"), ("", "4", "0-120"), ("0", "10", "0-300"), ("1.01", "1.1", "30-33")] { assert part(from, to) == frames }
+    for (from, to) in [("10", ""), ("9.99", "10"), ("3", "3"), ("4", "2"), ("-1", ""), ("", "10.1"), ("x", ""), ("nan", ""), ("", "inf"), ("1:30", "")] { assert part(from, to).starts_with("bad") }
+    assert part("", "12").contains("10 seconds long")
+}
+
+/// A film whose every frame has its own brightness, with a tone from 0.75 s to 1.25 s.
+@derive(Copy)
+priv struct PartFilm {}
+
+impl Film for PartFilm {
+    fn reel(film: PartFilm) -> Reel { Reel { w: 64, h: 64, fps: 30, frames: 60 } }
+    fn sounds(film: PartFilm) -> Vec<str> { ["out/.clips/part.wav"] }
+    fn draw(film: PartFilm, mut f: Frame) {
+        let light = (40.0 + f.now * 3.0) / 255.0
+        f.canvas.clear(Color { r: light, g: light, b: light })
+        f.scene("tone", 15.0, 30.0) { mut s => s.sound("out/.clips/part.wav", Cut { from: 0.25, loops: true }) }
+    }
+}
+
+/// The first and last of `samples` that are loud, as seconds.
+priv fn loud_span(path: str) -> (f64, f64) needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.argv_command(["ffmpeg", "-loglevel", "error", "-i", path.clone(), "-map", "0:a:0", "-ac", "2", "-ar", "48000", "-f", "s16le", "-"])
+    cmd.stdout = .Capture
+    let sound = std.sys.run_bytes(cmd, 4_000_000)?.stdout
+    let (first, last): (u64, u64) = (0, 0)
+    for i in 0..sound.len() / 4 {
+        if std.f32.abs(sample(sound, i * 4)) > 3000.0 {
+            if first == 0 { first = i }
+            last = i
+        }
+    }
+    (first.to_f64() / 48000.0, last.to_f64() / 48000.0)
+}
+
+priv fn near(a: f64, b: f64) -> bool { std.f64.abs(a - b) < 0.01 }
+
+test "a part of a film has the same pictures and sound as the whole" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        std.sys.Fs.make_dir_all("out/.clips")?
+        let made = run_tool(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "aevalsrc='0.5*sin(6000*t)*gte(t,0.5)':s=44100:d=1", "out/.clips/part.wav"])?
+        assert made.status is .Code(0)
+        // A tone from 1.6 s to 1.8 s, to put under the whole film.
+        let under = run_tool(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "aevalsrc='0.5*sin(6000*t)*between(t,1.6,1.8)':s=48000:d=3", "out/.clips/under.wav"])?
+        assert under.status is .Code(0)
+        let film = PartFilm {}
+        let r = film.reel()
+        let voice = Voice.load()?
+        let files = Album.new()
+        files.load_sounds(film.sounds())?
+        let album = Shared.new(move files)
+        defer Shared.release(move album)
+        let out = "out/.clips/part.mp4"
+
+        // From frame 18 (0.6 s) up to frame 45 (1.5 s).
+        render_video(film, r, voice, album, out, "", 1, 18, .Some(45))?
+        let dump = std.sys.argv_command(["ffmpeg", "-loglevel", "error", "-i", out.clone(), "-f", "rawvideo", "-pix_fmt", "gray", "-"])
+        dump.stdout = .Capture
+        let seen = std.sys.run_bytes(dump, 4_000_000)?.stdout
+        assert seen.len() == 27 * 64 * 64
+        for n in 0..27u64 {
+            let want = render_frame(film, r, voice, album, 18 + n, 1)?[0].to_i32()
+            assert (seen[n * 4096 + 2000].to_i32() - want).abs() <= 2
+        }
+        let (a, b) = loud_span(out)?
+        assert near(a, 0.15) && near(b, 0.65)
+
+        // With sound under it, which starts with the film and not with the part.
+        render_video(film, r, voice, album, out, "out/.clips/under.wav", 1, 33, .None)?
+        let (c, d) = loud_span(out)?
+        assert c < 0.01 && near(d, 0.7)
+        // The same where nothing else sounds.
+        render_video(film, r, voice, album, out, "out/.clips/under.wav", 1, 46, .None)?
+        let (e, g) = loud_span(out)?
+        assert near(e, 1.6 - 46.0 / 30.0) && near(g, 1.8 - 46.0 / 30.0)
+        // Sound that is over before the part begins leaves it silent.
+        render_video(film, r, voice, album, out, "out/.clips/part.wav", 1, 46, .None)?
+        assert loud_span(out)? == (0.0, 0.0)
+        let past: Option<()> = try render_video(film, r, voice, album, out, "", 1, 60, .None)
+        assert past is .None
     }
 }
