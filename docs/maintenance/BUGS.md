@@ -19,8 +19,8 @@ Statuses: DUGAAN (suspected), TERBUKA (open), DIPERBAIKI (fixed), TERTAHAN (bloc
 - Lokasi: `engine/skin/clip.blood` (`cut_args`, `cut_clips`, `load_shots`)
 - Pemicu: A screen recording whose picture stays the same for over a second around a 10-second mark, or a file whose sound outlasts its pictures into another 10 seconds.
 - Aktual / Diharapkan: A later picture showed too early, or the export failed with "cannot read the video" / The picture that is on screen at that time, then the last one.
-- Akar masalah: Each block was read from one second before its start, which is too late to see an older picture. An empty block had nothing to fall back to.
-- Perbaikan dan bukti uji: Reading starts at the key picture before the block, and an empty block falls back to the one before it. Test "a clip whose picture rarely changes, or ends before its sound, shows the right picture" fails on 0.6.0. Blocks cut from steady MP4, WebM, TS and MOV files are byte-identical to before.
+- Akar masalah: Each block was read from one second before its start, which is too late to see an older picture. An empty block had nothing to fall back to. FFmpeg 7.1 also refuses some MKV files when told to start at 0 seconds.
+- Perbaikan dan bukti uji: Reading starts at the key picture before the block, or simply at the start for the first one, and an empty block falls back to the one before it. Test "a clip whose picture rarely changes, or ends before its sound, shows the right picture" fails on 0.6.0. Blocks cut from steady MP4, WebM, TS and MOV files are byte-identical to before.
 - Ditemukan / Diperbaiki di versi: 0.6.0 / 0.6.1
 
 ### BUG-003: `--still` without `-o` replaced the film's MP4 with a PNG

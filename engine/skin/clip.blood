@@ -115,7 +115,9 @@ priv fn cut_args(c: Clip, r: Reel, block: u64, dir: str) -> Vec<str> {
     let size = "scale=w='max(1,trunc(iw*sar))':h=ih,setsar=1,scale=w='min(iw,${r.w})':h='min(ih,${r.h})':force_original_aspect_ratio=increase:in_color_matrix=${c.matrix}:out_color_matrix=bt601:out_range=pc"
     // Reading starts at the key picture before `start`, and `fps` then begins with whatever still shows at
     // `start`. A screen recording may not have had a new picture for a long time.
-    let a: Vec<str> = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-noaccurate_seek", "-ss", "$start", "-i", c.name.clone()]
+    let a: Vec<str> = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
+    if start > 0 { a.append_move(["-noaccurate_seek", "-ss", "$start"]) }
+    a.append_move(["-i", c.name.clone()])
     a.append_move(["-map", "0:v:0", "-vf", "fps=${r.fps}:start_time=0,$size,format=yuvj420p"])
     a.append_move(["-fps_mode", "passthrough", "-frames:v", "${BLOCK * r.fps.to_u64()}", "-q:v", "2", "-start_number", "0", "$dir/%d.jpg"])
     a

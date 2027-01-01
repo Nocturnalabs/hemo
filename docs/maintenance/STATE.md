@@ -20,7 +20,7 @@
 
 - `blood check --all-errors`, `blood test --engine native`, `blood lint`
 - `blood build <film>.main -o out/<film>.exe`, then `out/<film>.exe -o out/<film>.mp4`
-- Every push to `main` runs `docker build --target test .` on Linux.
+- `docker build --target test .` before every push: Linux has an older FFmpeg, which behaves differently. GitHub runs the same on every push to `main`.
 
 ## Baseline
 
