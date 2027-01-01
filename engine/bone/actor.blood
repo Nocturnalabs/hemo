@@ -3,7 +3,7 @@
 namespace hemo
 
 @derive(Copy, Eq)
-pub enum Hair { Bald, Tuft, Curls, Bob, Beanie }
+pub enum Hair { Bald, Tuft, Curls, Bob }
 
 /// What a character looks like.
 @derive(Copy)
@@ -13,6 +13,15 @@ pub struct Actor {
     pub pants: Color = Color { r: 0.2, g: 0.22, b: 0.34 }
     pub hair: Hair = Hair.Bald
     pub hair_color: Color = Color { r: 0.36, g: 0.2, b: 0.13 }
+    /// Clothes are in the color `shirt`, and ties, buttons, aprons and hatbands in the color `trim`.
+    pub outfit: Outfit = Outfit.Plain
+    pub trim: Color = Color { r: 0.95, g: 0.76, b: 0.29 }
+    pub cape: Option<Color> = .None
+    pub hat: Hat = Hat.Bare
+    pub hat_color: Color = Color { r: 0.89, g: 0.7, b: 0.24 }
+    pub glasses: Glasses = Glasses.Bare
+    /// Beards have the color of the hair.
+    pub beard: Beard = Beard.Bare
     /// The color of the outlines, the limbs and the face.
     pub ink: Color = Color { r: 0.09, g: 0.07, b: 0.1 }
     /// Tells characters apart, so that they do not blink and breathe together.
@@ -99,6 +108,13 @@ pub fn Frame.actor(mut f: Frame, who: Actor, x: f32, y: f32, height: f32, act: A
         let near = 1.0 / (1.0 + jump / 60.0)
         g.canvas.fill(oval(0.0, 1.0, 44.0 * near, 7.0 * near), .Solid(who.ink.fade(0.22)))
         let hip = HIP * (1.0 - flat * 0.5) - bob - jump
+        let rise = (SHOULDER - HIP) * (1.0 - flat * 0.45) - breath * 0.8
+        let wide = 1.0 + flat * 0.3
+        let bust = Bust { rise, wide, way }
+        let flow = walk * (9.0 + 2.5 * std.f32.sin(steps * 6.2831855)) + breath
+        // From behind, a cape covers the body. From the front, the body covers it.
+        let covers = way.1 < -0.1
+        if who.cape is .Some(color) && !covers { g.group(Pose { y: hip, rotate: act.lean }) { mut b => cape(mut b, who, color, bust, flow, sun) } }
         // The leg on the far side goes first.
         let first: f32 = if way.0 > 0.0 { 1.0 } else { -1.0 }
         for side in [first, -first] {
@@ -110,16 +126,15 @@ pub fn Frame.actor(mut f: Frame, who: Actor, x: f32, y: f32, height: f32, act: A
         }
         g.group(Pose { y: hip, rotate: act.lean }) { mut b =>
             // From here on, y = 0 is the hip.
-            let rise = (SHOULDER - HIP) * (1.0 - flat * 0.45) - breath * 0.8
-            let wide = 1.0 + flat * 0.3
             let swing = 0.55 * walk * std.f32.sin(steps * 3.1415927 + 1.5707964)
             let left = bend_arm(-1.0, rise, wide, act.hands.left, act.hands.left_bend, -swing, walk)
             let right = bend_arm(1.0, rise, wide, act.hands.right, act.hands.right_bend, swing, walk)
             let far = if left.depth(way) < right.depth(way) { [left, right] } else { [right, left] }
             // An arm is behind the body, before it, or even before the head, as when it holds the chin.
             for a in far { if a.depth(way) < -4.0 { arm(mut b, who, a, way, sun) } }
-            torso(mut b, who, rise, wide, way, sun)
+            torso(mut b, who, bust, sun)
             for a in far { if a.depth(way) >= -4.0 && !a.covers(way) { arm(mut b, who, a, way, sun) } }
+            if who.cape is .Some(color) && covers { cape(mut b, who, color, bust, flow, sun) }
             b.group(Pose { y: rise + (HEAD - SHOULDER) - breath * 0.5, rotate: act.tilt }) { mut h => head(mut h, who, act, seconds, sun) }
             for a in far { if a.covers(way) { arm(mut b, who, a, way, sun) } }
         }
@@ -164,7 +179,9 @@ priv fn round_paint(c: Color, x: f32, y: f32, r: f32, sun: (f32, f32)) -> Paint 
     let (s, front) = sun
     // With the sun behind it, we look at the dark side.
     let back = clamp01(0.5 - front * 0.5)
-    .Radial { center: pt(x + s * r * 0.55, y - r * 0.5), radius: r * 1.9, a: shine(c, 0.16 * (1.0 - back)).mix(shade(c, 0.12), back * 0.6), b: shade(c, 0.36 + 0.12 * back) }
+    // White cloth would turn purple with as much shade as other colors.
+    let pale = clamp01((std.f32.min(c.r, std.f32.min(c.g, c.b)) - 0.7) * 4.0)
+    .Radial { center: pt(x + s * r * 0.55, y - r * 0.5), radius: r * 1.9, a: shine(c, 0.16 * (1.0 - back)).mix(shade(c, 0.12), back * 0.6), b: shade(c, (0.36 + 0.12 * back) * (1.0 - 0.5 * pale)) }
 }
 
 /// Fills a shape and draws its outline over the edge.
@@ -240,12 +257,18 @@ priv fn arm(mut f: Frame, who: Actor, a: Limb, way: (f32, f32), sun: (f32, f32))
 /// Half the width and half the depth of the chest at `u`, from 0 at the hip to 1 at the shoulders.
 priv fn chest(u: f32, wide: f32) -> (f32, f32) { (lerp(23.0, 14.0, u * u) * wide, lerp(18.0, 11.0, u * u) * wide) }
 
-priv fn torso(mut f: Frame, who: Actor, rise: f32, wide: f32, way: (f32, f32), sun: (f32, f32)) {
+priv fn torso(mut f: Frame, who: Actor, b: Bust, sun: (f32, f32)) {
+    let Bust { rise, wide, way } = b
+    let skirt = who.outfit is .Coat || who.outfit is .Dress
     let rounds: Vec<Round> = []
     for i in 0..5u32 {
         let u = i.to_f32() / 4.0
         let (w, d) = chest(u, wide)
         rounds.push(Round { x: 0.0, y: lerp(1.0, rise + 5.0, u), rx: std.f32.hypot(w * way.1, d * way.0), ry: lerp(6.0, 7.0, u) })
+    }
+    if skirt {
+        let (w, d) = girth(-0.54, wide)
+        rounds.push(Round { x: 0.0, y: 24.0, rx: std.f32.hypot(w * way.1, d * way.0), ry: 4.0 })
     }
     let body = hull(rounds)
     f.canvas.fill(body, round_paint(who.shirt, 0.0, rise * 0.55, 30.0 * wide, sun))
@@ -263,18 +286,8 @@ priv fn torso(mut f: Frame, who: Actor, rise: f32, wide: f32, way: (f32, f32), s
         belt.line_to(base.x + base.rx * s, base.y + base.ry * c)
     }
     belt.close()
-    f.canvas.fill(belt, round_paint(who.pants, 0.0, -2.0, 28.0 * wide, sun))
+    if !skirt { f.canvas.fill(belt, round_paint(who.pants, 0.0, -2.0, 28.0 * wide, sun)) }
+    dress_up(mut f, who, b, sun)
     f.canvas.stroke(body, LINE, .Solid(who.ink))
-    // A zip in front and a seam behind show how far the body has turned.
-    for (front, width, strength) in [(1.0f32, 2.2f32, 0.55f32), (-1.0, 1.6, 0.25)] {
-        if way.1 * front < 0.08 { continue }
-        let line = Path.new()
-        for i in 0..7u32 {
-            let u = 0.02 + i.to_f32() / 6.0 * 0.8
-            let (_, d) = chest(u, wide)
-            let (at, _) = seen(spot(0.0, lerp(-3.0, rise + 5.0, u), d * front), way)
-            if i == 0 { line.move_to(at.x, at.y) } else { line.line_to(at.x, at.y) }
-        }
-        f.canvas.stroke(line, width, .Solid(who.ink.fade(strength)))
-    }
+    hang(mut f, who, b, sun)
 }

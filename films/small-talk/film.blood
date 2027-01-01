@@ -40,7 +40,7 @@ impl hemo.Film for SmallTalk {
 }
 
 priv fn mira() -> hemo.Actor { hemo.Actor { hair: .Bob, shirt: hemo.hex(0xe0525e), hair_color: hemo.hex(0xe8ab3a), seed: 3 } }
-priv fn bo() -> hemo.Actor { hemo.Actor { hair: .Beanie, shirt: hemo.hex(0x3b8796), hair_color: hemo.hex(0xe2b23e), seed: 8 } }
+priv fn bo() -> hemo.Actor { hemo.Actor { hat: .Beanie, shirt: hemo.hex(0x3b8796), hat_color: hemo.hex(0xe2b23e), seed: 8 } }
 
 /// Goes from 0 to 1 at second `at`, with a little swing.
 priv fn to(t: f32, at: f32) -> f32 { hemo.spring(t, 1.0, at, 0.3, 0.25) }

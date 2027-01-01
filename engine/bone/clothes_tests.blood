@@ -1,0 +1,62 @@
+namespace hemo
+
+/// One character on white, turned by `turn` degrees.
+@derive(Copy)
+priv struct Fitting { who: Actor, turn: f32 }
+
+impl Film for Fitting {
+    fn reel(film: Fitting) -> Reel { Reel { w: 200, h: 260, frames: 1 } }
+    fn draw(film: Fitting, mut f: Frame) {
+        f.canvas.clear(hex(0xffffff))
+        f.actor(film.who, 100.0, 250.0, 180.0, Act { turn: film.turn })
+    }
+}
+
+/// How many pixels are clearly green, the color that the tests below look for.
+priv fn greens(film: Fitting, voice: Voice, album: Shared<Album>) -> u32 needs { std.sys.Fs } fails { RenderError } {
+    let px = render_frame(film, film.reel(), voice, album, 0, 1)?
+    let count = 0u32
+    for i in 0..px.len() / 4 { if px[i * 4 + 1] > 120 && px[i * 4] < 90 && px[i * 4 + 2] < 90 { count += 1 } }
+    count
+}
+
+test "a tie is in front and a cape is behind" {
+    provide { std.sys.Host } {
+        let voice = Voice.load()?
+        let album = Shared.new(Album.new())
+        defer Shared.release(move album)
+        let green = hex(0x10d020)
+        let suit = Actor { outfit: .Suit, trim: green }
+        assert greens(Fitting { who: suit, turn: 0.0 }, voice, album)? > 30
+        assert greens(Fitting { who: suit, turn: 180.0 }, voice, album)? == 0
+        let caped = Actor { cape: .Some(green) }
+        let front = greens(Fitting { who: caped, turn: 0.0 }, voice, album)?
+        assert front > 30 && greens(Fitting { who: caped, turn: 180.0 }, voice, album)? > front * 2
+    }
+}
+
+test "every hat is seen from every side" {
+    provide { std.sys.Host } {
+        let voice = Voice.load()?
+        let album = Shared.new(Album.new())
+        defer Shared.release(move album)
+        let hats: [Hat] = [.Beanie, .Cap, .Top, .Hard, .Crown, .Chef, .Police, .Cowboy]
+        for hat in hats { for turn in [0.0f32, 90.0, 180.0] {
+            assert greens(Fitting { who: Actor { hat, hat_color: hex(0x10d020), trim: hex(0x10d020) }, turn }, voice, album)? > 300
+        } }
+    }
+}
+
+test "a hat hides the hair above it, but not below" {
+    assert hair_of(.Tuft, false).locks.len() > 0 && hair_of(.Tuft, true).locks.len() == 0
+    assert hair_of(.Curls, true).locks.len() == 5
+}
+
+test "a point on the clothes turns out of sight with the body" {
+    let front = on_chest(Bust { rise: -58.0, wide: 1.0, way: wheel(0.0) }, 0.0, 0.5)
+    let side = on_chest(Bust { rise: -58.0, wide: 1.0, way: wheel(90.0) }, 0.0, 0.5)
+    let back = on_chest(Bust { rise: -58.0, wide: 1.0, way: wheel(180.0) }, 0.0, 0.5)
+    assert front.1 > 0.99 && std.f32.abs(front.0.x) < 0.01
+    assert std.f32.abs(side.1) < 0.01 && side.0.x > 10.0
+    assert back.1 < -0.99
+}

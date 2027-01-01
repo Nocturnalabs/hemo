@@ -1,13 +1,14 @@
-/// Bone: hair and hats. Each is a shell around the skull that ends at a line, plus round locks.
+/// Bone: hair. Each is a shell around the skull that ends at a line, plus round locks.
 namespace hemo
 
 /// A ball of hair: radians from the face, height on the skull, distance from its middle and size.
 @derive(Copy)
 priv struct Lock { across: f32, v: f32, out: f32, r: f32 }
 
-priv struct Hairdo { kind: Hair, locks: Vec<Lock> }
+priv struct Hairdo { kind: Hair, locks: Vec<Lock>, top: f32 }
 
-priv fn hair_of(kind: Hair) -> Hairdo {
+/// A hat hides the hair above its edge.
+priv fn hair_of(kind: Hair, hat: bool) -> Hairdo {
     let locks: Vec<Lock> = []
     match kind {
         .Tuft => { for (v, out, r) in [(-1.0f32, 16.0f32, 9.0f32), (-1.16, 19.0, 8.0), (-1.3, 15.0, 5.5), (-1.36, 8.0, 3.0)] { locks.push(Lock { across: 0.25, v, out, r }) } }
@@ -17,17 +18,16 @@ priv fn hair_of(kind: Hair) -> Hairdo {
             for i in 0..5u32 { locks.push(Lock { across: 1.9 + i.to_f32() * 0.62, v: 0.0, out: 41.0, r: 13.0 }) }
             locks.push(Lock { across: 0.0, v: -1.15, out: 0.0, r: 16.0 })
         }
-        .Beanie => locks.push(Lock { across: 0.0, v: -1.58, out: 0.0, r: 8.5 })
         .Bob | .Bald => {}
     }
-    Hairdo { kind, locks: move locks }
+    if hat { locks.retain { l => l.v > -0.1 } }
+    Hairdo { kind, locks: move locks, top: if hat { -0.6 } else { crown(kind) } }
 }
 
 /// How low the hair reaches, `across` radians from the middle of the face.
 priv fn hairline(kind: Hair, across: f32) -> f32 {
     let a = std.f32.abs(nearest(across))
     match kind {
-        .Beanie => -0.52
         .Bob => {
             let t = ramp(a, pt(0.75, 1.15))
             lerp(-0.64 + 0.1 * a, 0.78, t)
@@ -46,7 +46,6 @@ priv fn ramp(x: f32, over: Pt) -> f32 {
 priv fn shell(kind: Hair, v: f32) -> f32 {
     match kind {
         .Bob => if v > -0.25 { 47.5 + 2.0 * clamp01(v) } else { 47.5 * std.f32.pow(std.f32.max(0.0, 1.0 - std.f32.pow((-0.25 - v) / 0.98, 2.2)), 0.455) }
-        .Beanie => if v > -0.5 { 45.5 } else { 45.5 * std.f32.pow(std.f32.max(0.0, 1.0 - std.f32.pow((-0.5 - v) / 1.0, 2.2)), 0.455) }
         _ => skull(v / 1.09) * 1.07
     }
 }
@@ -54,13 +53,12 @@ priv fn shell(kind: Hair, v: f32) -> f32 {
 priv fn crown(kind: Hair) -> f32 {
     match kind {
         .Bob => -1.23
-        .Beanie => -1.5
         _ => -1.09
     }
 }
 
 /// The half of the shell that faces us, or the other half with `back`, above the line `low`.
-priv fn cap(kind: Hair, way: f32, back: bool, low: f32 -> f32) -> Path {
+priv fn cap(kind: Hair, way: f32, back: bool, top: f32, low: f32 -> f32) -> Path {
     let p = Path.new()
     let sign: f32 = if back { -1.0 } else { 1.0 }
     for i in 0..41u32 {
@@ -72,7 +70,6 @@ priv fn cap(kind: Hair, way: f32, back: bool, low: f32 -> f32) -> Path {
         let y = v * SKULL + sign * c * r * DIP
         if i == 0 { p.move_to(r * s, y) } else { p.line_to(r * s, y) }
     }
-    let top = crown(kind)
     for side in [1.0f32, -1.0] {
         let end = low((if back { 3.1415927 - side * 1.5707964 } else { side * 1.5707964 }) - way)
         for i in 0..25u32 {
@@ -110,33 +107,15 @@ priv fn locks_on(h: Hairdo, way: f32, near: bool) -> Vec<Path> {
 priv fn back_hair(mut f: Frame, who: Actor, h: Hairdo, way: f32, sun: (f32, f32)) {
     if h.kind is .Bald { return }
     let kind = h.kind
-    let shapes: Vec<Path> = if kind is .Beanie { [] } else { locks_on(h, way, false) }
-    shapes.push(cap(kind, way, true, { a => hairline(kind, a) }))
+    let shapes = locks_on(h, way, false)
+    shapes.push(cap(kind, way, true, h.top, { a => hairline(kind, a) }))
     together(mut f, shapes, .Solid(shade(who.hair_color, 0.4)), who.ink)
 }
 
 priv fn front_hair(mut f: Frame, who: Actor, h: Hairdo, way: f32, sun: (f32, f32)) {
     if h.kind is .Bald { return }
     let kind = h.kind
-    let shapes: Vec<Path> = [cap(kind, way, false, { a => hairline(kind, a) })]
-    if !(kind is .Beanie) { shapes.append_move(locks_on(h, way, true)) }
+    let shapes: Vec<Path> = [cap(kind, way, false, h.top, { a => hairline(kind, a) })]
+    shapes.append_move(locks_on(h, way, true))
     together(mut f, shapes, round_paint(who.hair_color, 0.0, -12.0, 44.0, sun), who.ink)
-    if kind is .Beanie {
-        // A folded band, and a pompom.
-        let pale = shine(who.hair_color, 0.35)
-        let band: Vec<Round> = []
-        let fold = Path.new()
-        for (i, v) in [(0u32, -0.5f32), (1, -0.8)] {
-            for k in 0..31u32 {
-                let t = k.to_f32() / 30.0
-                let (s, c) = std.f32.sin_cos(((if i == 0 { t } else { 1.0 - t }) - 0.5) * 3.1415927)
-                let x = 47.0 * s
-                let y = v * SKULL + 47.0 * c * DIP
-                if i == 0 && k == 0 { fold.move_to(x, y) } else { fold.line_to(x, y) }
-            }
-        }
-        fold.close()
-        inked(mut f, fold, round_paint(pale, 0.0, -18.0, 42.0, sun), who.ink)
-        for l in h.locks { inked(mut f, oval(0.0, l.v * SKULL, l.r, l.r), round_paint(pale, 0.0, l.v * SKULL, l.r, sun), who.ink) }
-    }
 }

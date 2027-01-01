@@ -26,17 +26,22 @@ priv fn head(mut f: Frame, who: Actor, act: Act, seconds: f32, sun: (f32, f32)) 
     let straight = (act.turn + act.head) * 0.017453293
     // As in most cartoons, a head seen from the side still shows us more of its face.
     let way = nearest(straight - 0.42 * std.f32.sin(straight))
-    let locks = hair_of(who.hair)
+    let locks = hair_of(who.hair, !(who.hat is .Bare))
+    hat_behind(mut f, who, way, sun)
     back_hair(mut f, who, locks, way, sun)
     // White needs only a hint of shade to look round.
     let (side, front) = sun
     let dim = 0.14 + 0.1 * clamp01(0.5 - front * 0.5)
     let paint = Paint.Radial { center: pt(side * 20.0, -20.0), radius: SKULL * 1.75, a: skin, b: shade(skin, dim) }
     inked(mut f, oval(0.0, 0.0, SKULL, SKULL), paint, who.ink)
+    beard_on(mut f, who, way, sun)
     let open = clamp01(blink(seconds, who.seed)) * act.face.eyes
     for s in [-1.0f32, 1.0] { eye(mut f, who, act, s, open, way) }
+    glasses_on(mut f, who, way)
     lips(mut f, who, act, way)
+    moustache_on(mut f, who, way)
     front_hair(mut f, who, locks, way, sun)
+    hat_on(mut f, who, way, sun)
     for s in [-1.0f32, 1.0] { brow(mut f, who, act, s, way) }
 }
 
@@ -107,7 +112,8 @@ priv fn eye(mut f: Frame, who: Actor, act: Act, s: f32, open: f32, way: f32) {
 priv fn brow(mut f: Frame, who: Actor, act: Act, s: f32, way: f32) {
     let across = s * 0.37
     if on_skull(across, -0.5, way, 1.0).1 < 0.1 { return }
-    let v = -0.37 - (act.face.lift * 6.0 + act.face.doubt * (if s > 0.0 { 6.0 } else { -3.0 })) / SKULL
+    let under: f32 = if who.hat is .Bare { 0.0 } else { 0.08 }
+    let v = under - 0.37 - (act.face.lift * 6.0 + act.face.doubt * (if s > 0.0 { 6.0 } else { -3.0 })) / SKULL
     let slope = act.face.brow * 5.5 / SKULL * s
     let line = Path.new()
     // Brows sit on top of any hair.

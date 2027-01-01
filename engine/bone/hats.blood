@@ -1,0 +1,347 @@
+/// Bone: hats, glasses and beards. A hat is built from rings around the head, so it has a front and a
+/// back and turns with the head. Heights are in units from the middle of the skull, up is negative.
+namespace hemo
+
+@derive(Copy, Eq)
+pub enum Hat { Bare, Beanie, Cap, Top, Hard, Crown, Chef, Police, Cowboy }
+
+@derive(Copy, Eq)
+pub enum Glasses { Bare, Round, Shades }
+
+@derive(Copy, Eq)
+pub enum Beard { Bare, Moustache, Full }
+
+priv fn gold() -> Color { hex(0xf2c14b) }
+
+/// A point `r` from the middle of the head, `angle` radians from where we look from.
+priv fn on_ring(angle: f32, r: f32, y: f32) -> Pt {
+    let (s, c) = std.f32.sin_cos(angle)
+    pt(r * s, y + r * c * DIP)
+}
+
+/// A round solid through rings of (height, radius).
+priv fn drum(rings: [(f32, f32)]) -> Path {
+    let rounds: Vec<Round> = []
+    for (y, r) in rings { rounds.push(Round { x: 0.0, y, rx: r, ry: r * DIP }) }
+    hull(rounds)
+}
+
+/// A dome of radius `r` that stands on `y` and is `tall` high.
+priv fn dome(y: f32, r: f32, tall: f32) -> Path {
+    let rounds: Vec<Round> = []
+    for i in 0..19u32 {
+        let (s, c) = std.f32.sin_cos(i.to_f32() / 18.0 * 1.5707964)
+        rounds.push(Round { x: 0.0, y: y - tall * std.f32.pow(s, 0.9), rx: r * std.f32.pow(std.f32.max(c, 0.0), 0.9), ry: r * c * DIP })
+    }
+    hull(rounds)
+}
+
+/// The side of a ring that faces us, from height and radius `low` up to `high`.
+priv fn ribbon(low: (f32, f32), high: (f32, f32)) -> Path {
+    let p = Path.new()
+    for i in 0..62u32 {
+        let up = i > 30
+        let t = (if up { 61 - i } else { i }).to_f32() / 30.0
+        let (y, r) = if up { high } else { low }
+        let at = on_ring((t - 0.5) * 3.1415927, r, y)
+        if i == 0 { p.move_to(at.x, at.y) } else { p.line_to(at.x, at.y) }
+    }
+    p.close()
+    p
+}
+
+/// The stiff peak in front of a cap.
+priv fn peak(way: f32, y: f32, r: f32, long: f32, drop: f32) -> Path {
+    let p = Path.new()
+    for i in 0..42u32 {
+        let out = i > 20
+        let t = (if out { 41 - i } else { i }).to_f32() / 20.0 * 2.0 - 1.0
+        let far = if out { std.f32.sqrt(std.f32.max(0.0, 1.0 - t * t)) } else { 0.0 }
+        let at = on_ring(t * 1.05 + way, r + long * far, y + drop * far)
+        if i == 0 { p.move_to(at.x, at.y) } else { p.line_to(at.x, at.y) }
+    }
+    p.close()
+    p
+}
+
+/// A brim whose sides curl up by `curl`. With `near`, only the part in front of the hat.
+priv fn brim(way: f32, y: f32, inner: f32, outer: f32, curl: f32, near: bool) -> (Path, Path) {
+    let all = Path.new()
+    let edge = Path.new()
+    let span: f32 = if near { 3.1415927 } else { 6.2831855 }
+    let start: f32 = if near { -1.5707964 } else { 0.0 }
+    for i in 0..49u32 {
+        let angle = start + span * i.to_f32() / 48.0
+        let side = std.f32.sin(angle - way)
+        let at = on_ring(angle, outer, y - curl * side * side)
+        if i == 0 { all.move_to(at.x, at.y); edge.move_to(at.x, at.y) } else { all.line_to(at.x, at.y); edge.line_to(at.x, at.y) }
+    }
+    if near {
+        for i in 0..49u32 {
+            let at = on_ring(1.5707964 - span * i.to_f32() / 48.0, inner, y)
+            all.line_to(at.x, at.y)
+        }
+    }
+    all.close()
+    (all, edge)
+}
+
+/// The zigzag half of a crown that faces us, or the other half.
+priv fn spikes(way: f32, back: bool) -> Path {
+    let p = Path.new()
+    let start: f32 = if back { 1.5707964 } else { -1.5707964 }
+    for i in 0..25u32 {
+        let at = on_ring(start + 3.1415927 * i.to_f32() / 24.0, 43.0, -25.0)
+        if i == 0 { p.move_to(at.x, at.y) } else { p.line_to(at.x, at.y) }
+    }
+    for i in 0..73u32 {
+        let angle = start + 3.1415927 * (1.0 - i.to_f32() / 72.0)
+        let at = on_ring(angle, 47.0, spike_at(angle - way))
+        p.line_to(at.x, at.y)
+    }
+    p.close()
+    p
+}
+
+/// How high the edge of a crown is, which has eight points.
+priv fn spike_at(angle: f32) -> f32 {
+    let u = angle / 0.7853982
+    -48.0 - 20.0 * (1.0 - 2.0 * std.f32.abs(u - std.f32.floor(u + 0.5)))
+}
+
+/// What is behind the head.
+priv fn hat_behind(mut f: Frame, who: Actor, way: f32, sun: (f32, f32)) {
+    let away = std.f32.cos(way) < 0.0
+    match who.hat {
+        .Cap => if away { inked(mut f, peak(way, -25.0, 44.0, 29.0, 4.0), .Solid(shade(who.hat_color, 0.3)), who.ink) }
+        .Police => if away { inked(mut f, peak(way, -21.0, 43.0, 24.0, 5.0), .Solid(shine(who.ink, 0.12)), who.ink) }
+        .Hard => if away { inked(mut f, peak(way, -24.0, 46.0, 18.0, 3.0), .Solid(shade(who.hat_color, 0.3)), who.ink) }
+        .Crown => {
+            jewels(mut f, who, way, true, sun)
+            inked(mut f, spikes(way, true), .Solid(shade(who.hat_color, 0.5)), who.ink)
+        }
+        _ => {}
+    }
+}
+
+/// The balls on the points of a crown.
+priv fn jewels(mut f: Frame, who: Actor, way: f32, back: bool, sun: (f32, f32)) {
+    for i in 0..8u32 {
+        let angle = i.to_f32() * 0.7853982 + way
+        if (std.f32.cos(angle) < 0.0) != back { continue }
+        let at = on_ring(angle, 47.0, -71.0)
+        inked(mut f, oval(at.x, at.y, 4.4, 4.4), round_paint(who.hat_color, at.x, at.y, 4.4, sun), who.ink)
+    }
+}
+
+priv fn hat_on(mut f: Frame, who: Actor, way: f32, sun: (f32, f32)) {
+    let c = who.hat_color
+    let ink = who.ink
+    let toward = std.f32.cos(way) >= 0.0
+    let paint = round_paint(c, 0.0, -36.0, 42.0, sun)
+    match who.hat {
+        .Bare => {}
+        .Beanie => {
+            inked(mut f, dome(-22.0, 45.5, 42.0), paint, ink)
+            let pale = shine(c, 0.35)
+            inked(mut f, ribbon((-21.5, 47.0), (-34.5, 47.0)), round_paint(pale, 0.0, -18.0, 42.0, sun), ink)
+            inked(mut f, oval(0.0, -68.0, 8.5, 8.5), round_paint(pale, 0.0, -68.0, 8.5, sun), ink)
+        }
+        .Cap => {
+            inked(mut f, dome(-22.0, 46.0, 36.0), paint, ink)
+            // Seams run from the button on top down to the edge.
+            for i in 0..6u32 { ridge(mut f, i.to_f32() * 1.0472 + 0.5236 + way, 1.4, ink.fade(0.35)) }
+            f.canvas.fill(oval(0.0, -58.0, 4.6, 3.0), .Solid(ink))
+            if toward {
+                let at = on_ring(way, 45.0, -36.0)
+                let thin = std.f32.max(std.f32.cos(way), 0.15)
+                f.canvas.fill(oval(at.x, at.y, 9.5 * thin, 8.0), .Solid(who.trim))
+                inked(mut f, peak(way, -25.0, 44.0, 29.0, 4.0), .Solid(shade(c, 0.12)), ink)
+            }
+        }
+        .Top => {
+            inked(mut f, drum([(-22.5, 64.0), (-25.0, 64.0)]), .Solid(shade(c, 0.1)), ink)
+            inked(mut f, drum([(-27.0, 41.0), (-84.0, 47.0)]), paint, ink)
+            inked(mut f, drum([(-84.0, 47.0)]), .Solid(shine(c, 0.14)), ink)
+            f.canvas.fill(ribbon((-28.0, 41.0), (-41.0, 42.4)), round_paint(who.trim, 0.0, -34.0, 42.0, sun))
+            f.canvas.stroke(drum([(-27.0, 41.0), (-84.0, 47.0)]), LINE, .Solid(ink))
+        }
+        .Hard => {
+            inked(mut f, drum([(-22.0, 51.0), (-25.0, 51.0)]), .Solid(shade(c, 0.15)), ink)
+            inked(mut f, dome(-25.0, 46.0, 37.0), paint, ink)
+            ridge(mut f, way, 12.0, ink)
+            ridge(mut f, way + 3.1415927, 12.0, ink)
+            ridge(mut f, way, 6.0, shine(c, 0.3))
+            ridge(mut f, way + 3.1415927, 6.0, shine(c, 0.1))
+            if toward { inked(mut f, peak(way, -24.0, 46.0, 18.0, 3.0), .Solid(shine(c, 0.1)), ink) }
+        }
+        .Crown => {
+            jewels(mut f, who, way, false, sun)
+            inked(mut f, spikes(way, false), paint, ink)
+            for i in 0..8u32 {
+                let angle = i.to_f32() * 0.7853982 + way
+                let thin = std.f32.cos(angle)
+                if thin < 0.15 { continue }
+                let at = on_ring(angle, 45.0, -39.0)
+                let stone = oval(at.x, at.y, 4.6 * thin, 5.4)
+                f.canvas.fill(stone, .Solid(who.trim))
+                f.canvas.stroke(stone, 2.4, .Solid(ink))
+            }
+        }
+        .Chef => {
+            let puff: Vec<Path> = []
+            for i in 0..7u32 {
+                let at = on_ring(i.to_f32() * 0.8976 + way, 27.0, -66.0)
+                puff.push(oval(at.x, at.y, 20.0, 17.0))
+            }
+            puff.push(oval(0.0, -76.0, 27.0, 16.0))
+            together(mut f, puff, round_paint(c, 0.0, -68.0, 46.0, sun), ink)
+            inked(mut f, ribbon((-22.0, 43.5), (-50.0, 42.0)), paint, ink)
+            for i in 0..14u32 {
+                let angle = i.to_f32() * 0.4488 + way
+                if std.f32.cos(angle) < 0.1 { continue }
+                let fold = Path.new()
+                let (a, b) = (on_ring(angle, 42.0, -29.0), on_ring(angle, 42.0, -47.0))
+                fold.move_to(a.x, a.y)
+                fold.line_to(b.x, b.y)
+                f.canvas.stroke(fold, 1.6, .Solid(ink.fade(0.3)))
+            }
+        }
+        .Police => {
+            inked(mut f, drum([(-32.0, 44.0), (-46.0, 57.0), (-51.0, 56.0), (-58.0, 38.0)]), paint, ink)
+            inked(mut f, ribbon((-21.0, 44.0), (-34.0, 44.5)), round_paint(shade(c, 0.5), 0.0, -28.0, 42.0, sun), ink)
+            if toward {
+                inked(mut f, peak(way, -21.0, 43.0, 24.0, 5.0), .Solid(shine(ink, 0.12)), ink)
+                let at = on_ring(way, 50.0, -41.0)
+                badge(mut f, at, 9.0, std.f32.max(std.f32.cos(way), 0.2), who.trim, ink)
+            }
+        }
+        .Cowboy => {
+            let (all, _) = brim(way, -23.0, 42.0, 76.0, 17.0, false)
+            inked(mut f, all, .Solid(shade(c, 0.28)), ink)
+            // The crown is narrow in front and long from the side.
+            let side = std.f32.abs(std.f32.sin(way))
+            let rounds: Vec<Round> = []
+            for (y, r) in [(-24.0f32, 43.0f32), (-50.0, 35.0), (-66.0, lerp(20.0, 29.0, side))] { rounds.push(Round { x: 0.0, y, rx: r, ry: r * DIP }) }
+            inked(mut f, hull(rounds), paint, ink)
+            let dent = Path.new()
+            let long = lerp(7.0, 23.0, side)
+            dent.move_to(-long, -67.0)
+            dent.quad_to(0.0, lerp(-50.0, -62.0, side), long, -67.0)
+            f.canvas.stroke(dent, 2.8, .Solid(ink))
+            inked(mut f, ribbon((-24.0, 43.0), (-36.0, 39.6)), .Solid(who.trim), ink)
+            let (near, edge) = brim(way, -23.0, 42.0, 76.0, 17.0, true)
+            f.canvas.fill(near, paint)
+            f.canvas.stroke(edge, LINE, .Solid(ink))
+            let rim = Path.new()
+            for i in 0..25u32 {
+                let at = on_ring((i.to_f32() / 24.0 - 0.5) * 3.1415927, 42.0, -23.0)
+                if i == 0 { rim.move_to(at.x, at.y) } else { rim.line_to(at.x, at.y) }
+            }
+            f.canvas.stroke(rim, 2.4, .Solid(ink))
+        }
+    }
+}
+
+/// A line over a dome, from its top down to its edge at `angle`, where we can see it.
+priv fn ridge(mut f: Frame, angle: f32, width: f32, paint: Color) {
+    let p = Path.new()
+    let begun = false
+    for i in 0..15u32 {
+        let (s, c) = std.f32.sin_cos(i.to_f32() / 14.0 * 1.4)
+        let at = on_ring(angle, 46.0 * s, -25.0 - 35.0 * c)
+        // The far side shows only near the top.
+        if std.f32.cos(angle) < -0.05 && s > 0.25 { break }
+        if begun { p.line_to(at.x, at.y) } else { p.move_to(at.x, at.y) }
+        begun = true
+    }
+    f.canvas.stroke(p, width, .Solid(paint))
+}
+
+/// A star of metal. `thin` is how much of its width we see.
+priv fn badge(mut f: Frame, at: Pt, r: f32, thin: f32, color: Color, ink: Color) {
+    let p = Path.new()
+    for i in 0..10u32 {
+        let (s, c) = std.f32.sin_cos(i.to_f32() * 0.62831855)
+        let far = if i % 2 == 0 { r } else { r * 0.52 }
+        if i == 0 { p.move_to(at.x + s * far * thin, at.y - c * far) } else { p.line_to(at.x + s * far * thin, at.y - c * far) }
+    }
+    p.close()
+    f.canvas.stroke(p, 4.0, .Solid(ink))
+    f.canvas.fill(p, .Solid(color))
+}
+
+priv fn glasses_on(mut f: Frame, who: Actor, way: f32) {
+    let dark = who.glasses is .Shades
+    if who.glasses is .Bare { return }
+    for s in [-1.0f32, 1.0] {
+        // The leg goes around to where an ear would be.
+        let leg = Path.new()
+        let begun = false
+        for i in 0..13u32 {
+            let (at, facing) = on_skull(s * lerp(0.62, 1.75, i.to_f32() / 12.0), -0.06, way, 1.02)
+            if facing < 0.0 { begun = false; continue }
+            if begun { leg.line_to(at.x, at.y) } else { leg.move_to(at.x, at.y) }
+            begun = true
+        }
+        f.canvas.stroke(leg, 3.2, .Solid(who.ink))
+        if on_skull(s * 0.36, -0.04, way, 1.0).1 < 0.1 { continue }
+        let lens = face_oval(s * 0.37, if dark { 0.0 } else { -0.03 }, 12.5, if dark { 10.0 } else { 12.5 }, way)
+        if dark {
+            inked(mut f, lens, .Solid(shine(who.ink, 0.1)), who.ink)
+            let glint = Path.new()
+            face_curve(mut glint, pt(s * 0.37 - 0.16, 0.02), pt(s * 0.37 - 0.12, -0.1), pt(s * 0.37 - 0.02, -0.13), way, true)
+            f.canvas.stroke(glint, 2.4, .Solid(hex(0xffffff).fade(0.7)))
+        } else {
+            f.canvas.fill(lens, .Solid(hex(0xbfe4f5).fade(0.12)))
+            f.canvas.stroke(lens, 3.2, .Solid(who.ink))
+        }
+    }
+    if on_skull(0.0, -0.05, way, 1.0).1 > 0.1 {
+        let bridge = Path.new()
+        face_curve(mut bridge, pt(-0.1, -0.05), pt(0.0, -0.12), pt(0.1, -0.05), way, true)
+        f.canvas.stroke(bridge, 3.2, .Solid(who.ink))
+    }
+}
+
+/// The height where a beard begins, `across` radians from the middle of the face.
+priv fn beard_line(across: f32) -> f32 {
+    let a = std.f32.abs(nearest(across))
+    if a < 1.1 { return lerp(0.24, 0.0, ramp(a, pt(0.35, 1.1))) }
+    lerp(0.0, 1.1, ramp(a, pt(1.15, 1.75)))
+}
+
+priv fn beard_on(mut f: Frame, who: Actor, way: f32, sun: (f32, f32)) {
+    if !(who.beard is .Full) { return }
+    let p = Path.new()
+    for i in 0..41u32 {
+        let angle = (i.to_f32() / 40.0 - 0.5) * 3.1415927
+        let v = beard_line(angle - way)
+        let at = on_ring(angle, skull(v / 1.15) * 1.07, v * SKULL)
+        if i == 0 { p.move_to(at.x, at.y) } else { p.line_to(at.x, at.y) }
+    }
+    for side in [1.0f32, -1.0] {
+        let end = beard_line(side * 1.5707964 - way)
+        for i in 0..25u32 {
+            let t = i.to_f32() / 24.0
+            let u = if side > 0.0 { 1.0 - (1.0 - t) * (1.0 - t) } else { t * t }
+            let v = if side > 0.0 { lerp(end, 1.15, u) } else { lerp(1.15, end, u) }
+            p.line_to(side * skull(v / 1.15) * 1.07, v * SKULL)
+        }
+    }
+    p.close()
+    if std.f32.cos(way) < -0.75 { return }
+    inked(mut f, p, round_paint(who.hair_color, 0.0, 20.0, 40.0, sun), who.ink)
+}
+
+priv fn moustache_on(mut f: Frame, who: Actor, way: f32) {
+    if who.beard is .Bare || on_skull(0.0, 0.3, way, 1.0).1 < 0.05 { return }
+    let p = Path.new()
+    face_curve(mut p, pt(0.0, 0.17), pt(0.28, 0.1), pt(0.52, 0.36), way, true)
+    face_curve(mut p, pt(0.52, 0.36), pt(0.22, 0.42), pt(0.0, 0.3), way, false)
+    face_curve(mut p, pt(0.0, 0.3), pt(-0.22, 0.42), pt(-0.52, 0.36), way, false)
+    face_curve(mut p, pt(-0.52, 0.36), pt(-0.28, 0.1), pt(0.0, 0.17), way, false)
+    p.close()
+    f.canvas.fill(p, .Solid(who.hair_color))
+    f.canvas.stroke(p, 3.0, .Solid(who.ink))
+}

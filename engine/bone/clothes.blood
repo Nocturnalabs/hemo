@@ -1,0 +1,204 @@
+/// Bone: clothes. They lie on the round chest, so that a tie is in front and a cape is behind.
+namespace hemo
+
+/// What a character wears on the body, in the colors `shirt` and `trim`.
+@derive(Copy, Eq)
+pub enum Outfit { Plain, Suit, Uniform, Coat, Dress, Apron, Vest }
+
+/// Ready-made costumes. Change a part with `hemo.Actor { hair: .Curls, ..hemo.Actor.chef() }`.
+pub fn Actor.boss() -> Actor { Actor { outfit: .Suit, shirt: hex(0x2c3350), trim: hex(0xd8343f), pants: hex(0x2c3350), hair: .Tuft, hair_color: hex(0x3a2a22), glasses: .Shades, seed: 2 } }
+pub fn Actor.gentleman() -> Actor { Actor { outfit: .Suit, shirt: hex(0x4a3358), trim: hex(0xe7b63f), pants: hex(0x2b2438), hat: .Top, hat_color: hex(0x39324a), beard: .Moustache, hair_color: hex(0x5c4030), seed: 3 } }
+pub fn Actor.chef() -> Actor { Actor { outfit: .Apron, shirt: hex(0xd94b45), trim: hex(0xfaf6ee), pants: hex(0x39405a), hat: .Chef, hat_color: hex(0xfdfbf5), beard: .Moustache, hair_color: hex(0x4a2d1e), seed: 4 } }
+pub fn Actor.builder() -> Actor { Actor { outfit: .Vest, shirt: hex(0xf37a2a), trim: hex(0xf3f27a), pants: hex(0x3d5a8a), hat: .Hard, hat_color: hex(0xf7c62f), seed: 5 } }
+pub fn Actor.police() -> Actor { Actor { outfit: .Uniform, shirt: hex(0x3a5fa8), trim: gold(), pants: hex(0x22305a), hat: .Police, hat_color: hex(0x2d4788), seed: 6 } }
+pub fn Actor.doctor() -> Actor { Actor { outfit: .Coat, shirt: hex(0xf7f8fb), trim: hex(0x58b7b0), pants: hex(0x3b4a66), hair: .Bob, hair_color: hex(0x5a3423), glasses: .Round, seed: 7 } }
+pub fn Actor.king() -> Actor { Actor { outfit: .Coat, shirt: hex(0xa8233c), trim: hex(0xf6ecd6), hat: .Crown, hat_color: gold(), beard: .Full, hair_color: hex(0xb9b3ad), cape: .Some(hex(0x6d2f8f)), seed: 8 } }
+pub fn Actor.sheriff() -> Actor { Actor { outfit: .Uniform, shirt: hex(0xb98a52), trim: gold(), pants: hex(0x4a5f86), hat: .Cowboy, hat_color: hex(0x8a5632), beard: .Moustache, hair_color: hex(0x6b3f22), seed: 9 } }
+
+/// The chest of one character in one frame.
+@derive(Copy)
+priv struct Bust { rise: f32, wide: f32, way: (f32, f32) }
+
+/// Half the width and half the depth at `u`: 0 is the hip, 1 the shoulders, and below 0 is a skirt.
+priv fn girth(u: f32, wide: f32) -> (f32, f32) {
+    if u >= 0.0 { return chest(u, wide) }
+    ((23.0 - 17.0 * u) * wide, (18.0 - 15.0 * u) * wide)
+}
+
+/// A point on the clothes, `across` radians from the middle of the chest. Points that are out of sight
+/// stay on the edge. The last number is how much it faces us.
+priv fn on_chest(b: Bust, across: f32, u: f32) -> (Pt, f32) {
+    let (w, d) = girth(u, b.wide)
+    let (s, c) = b.way
+    let skew = std.f32.atan2(d * s, w * c)
+    let angle = nearest(across + skew)
+    let (ws, wc) = std.f32.sin_cos(std.f32.max(-1.5707964, std.f32.min(1.5707964, angle)) - skew)
+    (seen(spot(w * ws, lerp(-3.0, b.rise + 5.0, u), d * wc), b.way).0, std.f32.cos(angle))
+}
+
+/// A piece of cloth with corners at (radians across, height).
+priv fn patch(b: Bust, corners: [(f32, f32)]) -> Path {
+    let p = Path.new()
+    for i in 0..corners.len() {
+        let (a, u) = corners[i]
+        let (a2, u2) = corners[(i + 1) % corners.len()]
+        for k in 0..8u32 {
+            let t = k.to_f32() / 8.0
+            let (at, _) = on_chest(b, lerp(a, a2, t), lerp(u, u2, t))
+            if i == 0 && k == 0 { p.move_to(at.x, at.y) } else { p.line_to(at.x, at.y) }
+        }
+    }
+    p.close()
+    p
+}
+
+/// A seam from corner to corner, where we can see it.
+priv fn seam(mut f: Frame, b: Bust, corners: [(f32, f32)], width: f32, color: Color) {
+    let p = Path.new()
+    let begun = false
+    for i in 1..corners.len() {
+        let (a, u) = corners[i - 1]
+        let (a2, u2) = corners[i]
+        for k in 0..9u32 {
+            let t = k.to_f32() / 8.0
+            let (at, facing) = on_chest(b, lerp(a, a2, t), lerp(u, u2, t))
+            if facing < 0.05 { begun = false; continue }
+            if begun { p.line_to(at.x, at.y) } else { p.move_to(at.x, at.y) }
+            begun = true
+        }
+    }
+    f.canvas.stroke(p, width, .Solid(color))
+}
+
+/// A band around the whole body.
+priv fn hoop(b: Bust, low: f32, high: f32) -> Path {
+    let p = Path.new()
+    for i in 0..50u32 {
+        let up = i > 24
+        let t = (if up { 49 - i } else { i }).to_f32() / 24.0
+        let u = if up { high } else { low }
+        let (w, d) = girth(u, b.wide)
+        let skew = std.f32.atan2(d * b.way.0, w * b.way.1)
+        let (at, _) = on_chest(b, (t - 0.5) * 3.1415 - skew, u)
+        if i == 0 { p.move_to(at.x, at.y) } else { p.line_to(at.x, at.y) }
+    }
+    p.close()
+    p
+}
+
+priv fn button(mut f: Frame, b: Bust, across: f32, u: f32, color: Color) {
+    let (at, facing) = on_chest(b, across, u)
+    if facing > 0.15 { f.canvas.fill(oval(at.x, at.y, 2.2 * std.f32.max(facing, 0.4), 2.2), .Solid(color)) }
+}
+
+/// Everything on the cloth, below the outline of the body.
+priv fn dress_up(mut f: Frame, who: Actor, b: Bust, sun: (f32, f32)) {
+    let ink = who.ink
+    let soft = ink.fade(0.3)
+    let front = b.way.1
+    match who.outfit {
+        .Plain => {
+            seam(mut f, b, [(0.0, 0.02), (0.0, 0.82)], 2.2, ink.fade(0.55))
+            seam(mut f, b, [(3.1415927, 0.02), (3.1415927, 0.82)], 1.6, ink.fade(0.25))
+        }
+        .Suit => {
+            if front > -0.5 {
+                f.canvas.fill(patch(b, [(-0.62, 1.05), (0.62, 1.05), (0.0, 0.36)]), .Solid(hex(0xfbfaf6)))
+                let tie = patch(b, [(-0.12, 0.92), (0.12, 0.92), (0.08, 0.8), (0.2, 0.5), (0.0, 0.38), (-0.2, 0.5), (-0.08, 0.8)])
+                f.canvas.fill(tie, .Solid(who.trim))
+                if front > 0.2 { f.canvas.stroke(tie, 1.6, .Solid(ink)) }
+            }
+            // Lapels, the edge where the jacket closes, and two buttons.
+            seam(mut f, b, [(-0.62, 1.05), (0.0, 0.36), (0.0, 0.02)], 2.6, ink)
+            seam(mut f, b, [(0.62, 1.05), (0.0, 0.36)], 2.6, ink)
+            seam(mut f, b, [(-0.62, 1.0), (-0.95, 0.72), (-0.62, 0.68), (0.0, 0.36)], 1.8, ink.fade(0.6))
+            seam(mut f, b, [(0.62, 1.0), (0.95, 0.72), (0.62, 0.68), (0.0, 0.36)], 1.8, ink.fade(0.6))
+            button(mut f, b, 0.14, 0.28, ink)
+            button(mut f, b, 0.14, 0.13, ink)
+            seam(mut f, b, [(3.1415927, 0.02), (3.1415927, 0.4)], 2.0, ink.fade(0.45))
+        }
+        .Uniform => {
+            f.canvas.fill(hoop(b, 0.02, 0.15), .Solid(shine(ink, 0.1)))
+            let buckle = patch(b, [(-0.2, 0.15), (0.2, 0.15), (0.2, 0.02), (-0.2, 0.02)])
+            if front > 0.1 { f.canvas.fill(buckle, .Solid(who.trim)) }
+            seam(mut f, b, [(0.0, 0.16), (0.0, 0.9)], 1.8, ink.fade(0.5))
+            for u in [0.3f32, 0.48, 0.66] { button(mut f, b, 0.0, u, who.trim) }
+            seam(mut f, b, [(-0.85, 0.62), (-0.35, 0.62), (-0.35, 0.44), (-0.85, 0.44), (-0.85, 0.62)], 1.8, ink.fade(0.55))
+            seam(mut f, b, [(-0.7, 1.0), (0.0, 0.84), (0.7, 1.0)], 2.4, ink)
+            let (at, facing) = on_chest(b, 0.62, 0.58)
+            if facing > 0.15 { badge(mut f, at, 6.6, std.f32.max(facing, 0.3), who.trim, ink) }
+        }
+        .Coat => {
+            if front > -0.5 { f.canvas.fill(patch(b, [(-0.5, 1.05), (0.5, 1.05), (0.24, 0.45), (0.33, -0.5), (-0.33, -0.5), (-0.24, 0.45)]), .Solid(shade(who.trim, 0.08))) }
+            seam(mut f, b, [(-0.5, 1.05), (-0.24, 0.45), (-0.33, -0.5)], 2.6, ink)
+            seam(mut f, b, [(0.5, 1.05), (0.24, 0.45), (0.33, -0.5)], 2.6, ink)
+            seam(mut f, b, [(-0.5, 1.0), (-0.9, 0.74), (-0.24, 0.45)], 1.8, ink.fade(0.6))
+            seam(mut f, b, [(0.5, 1.0), (0.9, 0.74), (0.24, 0.45)], 1.8, ink.fade(0.6))
+            for s in [-1.0f32, 1.0] { seam(mut f, b, [(s * 0.62, 0.02), (s * 1.1, 0.02), (s * 1.1, -0.2), (s * 0.62, -0.2), (s * 0.62, 0.02)], 1.8, soft) }
+            seam(mut f, b, [(3.1415927, -0.5), (3.1415927, 0.1)], 2.0, ink.fade(0.45))
+        }
+        .Dress => {
+            for i in 0..8u32 { seam(mut f, b, [(i.to_f32() * 0.7854 + 0.39, -0.48), (i.to_f32() * 0.7854 + 0.39, -0.05)], 1.8, soft) }
+            let sash = hoop(b, 0.1, 0.26)
+            f.canvas.fill(sash, .Solid(who.trim))
+            f.canvas.stroke(sash, 2.2, .Solid(ink))
+            if front > -0.5 { f.canvas.fill(patch(b, [(-0.7, 1.05), (0.7, 1.05), (0.35, 0.84), (-0.35, 0.84)]), .Solid(who.skin)) }
+            seam(mut f, b, [(-0.7, 1.05), (-0.35, 0.84), (0.35, 0.84), (0.7, 1.05)], 2.2, ink)
+        }
+        .Apron => {
+            // The strings are tied behind.
+            seam(mut f, b, [(1.1, 0.34), (3.1415927, 0.3)], 2.4, who.trim)
+            seam(mut f, b, [(-1.1, 0.34), (-3.1415927, 0.3)], 2.4, who.trim)
+            let (at, facing) = on_chest(b, 3.1415927, 0.3)
+            if facing > 0.15 {
+                for s in [-1.0f32, 1.0] { inked_thin(mut f, oval(at.x + s * 6.0 * facing, at.y + 1.0, 5.4 * facing, 3.6), who.trim, ink) }
+            }
+        }
+        .Vest => {
+            if front > -0.5 { f.canvas.fill(patch(b, [(-0.42, 1.05), (0.42, 1.05), (0.1, 0.4), (0.1, 0.0), (-0.1, 0.0), (-0.1, 0.4)]), .Solid(shade(who.pants, 0.1))) }
+            for (low, high) in [(0.14f32, 0.26f32), (0.4, 0.52)] { f.canvas.fill(hoop(b, low, high), .Solid(who.trim)) }
+            for a in [-0.85f32, 0.85, 2.3, -2.3] {
+                let (_, facing) = on_chest(b, a, 0.7)
+                if facing > 0.1 { f.canvas.fill(patch(b, [(a - 0.13, 1.0), (a + 0.13, 1.0), (a + 0.13, 0.5), (a - 0.13, 0.5)]), .Solid(who.trim)) }
+            }
+            seam(mut f, b, [(-0.42, 1.05), (-0.1, 0.4), (-0.1, 0.0)], 2.4, ink)
+            seam(mut f, b, [(0.42, 1.05), (0.1, 0.4), (0.1, 0.0)], 2.4, ink)
+        }
+    }
+}
+
+priv fn inked_thin(mut f: Frame, p: Path, color: Color, ink: Color) {
+    f.canvas.fill(p, .Solid(color))
+    f.canvas.stroke(p, 2.0, .Solid(ink))
+}
+
+/// What hangs over the outline of the body.
+priv fn hang(mut f: Frame, who: Actor, b: Bust, sun: (f32, f32)) {
+    if !(who.outfit is .Apron) || b.way.1 < -0.45 { return }
+    let cloth = patch(b, [(-0.6, 0.86), (0.6, 0.86), (0.7, 0.42), (1.2, 0.36), (1.1, -0.34), (-1.1, -0.34), (-1.2, 0.36), (-0.7, 0.42)])
+    f.canvas.fill(cloth, round_paint(who.trim, 0.0, b.rise * 0.4, 34.0, sun))
+    f.canvas.stroke(cloth, 2.8, .Solid(who.ink))
+    seam(mut f, b, [(-0.5, 0.2), (-0.45, -0.04), (0.45, -0.04), (0.5, 0.2), (-0.5, 0.2)], 1.8, who.ink.fade(0.4))
+}
+
+/// A cape from the shoulders to the knees. `flow` blows it back.
+priv fn cape(mut f: Frame, who: Actor, color: Color, b: Bust, flow: f32, sun: (f32, f32)) {
+    let (s, c) = b.way
+    let rounds: Vec<Round> = []
+    for (y, back, w, d) in [(b.rise + 9.0, 1.0f32, 17.0f32, 12.0f32), (b.rise * 0.45, 9.0 + flow * 0.4, 27.0, 13.0), (29.0 - flow * 0.3, 15.0 + flow, 36.0, 13.0)] {
+        let (at, _) = seen(spot(0.0, y, -back), b.way)
+        rounds.push(Round { x: at.x, y: at.y, rx: std.f32.hypot(w * b.wide * c, d * s), ry: 4.0 })
+    }
+    inked(mut f, hull(rounds), round_paint(color, 0.0, b.rise * 0.3, 42.0, sun), who.ink)
+    if c > -0.2 { return }
+    // Folds fan out from the neck.
+    for i in 0..4u32 {
+        let x = (i.to_f32() - 1.5) / 1.5
+        let fold = Path.new()
+        let (top, _) = seen(spot(x * 7.0, b.rise + 24.0, -14.0), b.way)
+        let (end, _) = seen(spot(x * 22.0, 24.0, -27.0 - flow), b.way)
+        fold.move_to(top.x, top.y)
+        fold.line_to(end.x, end.y)
+        f.canvas.stroke(fold, 2.0, .Solid(who.ink.fade(0.35)))
+    }
+}

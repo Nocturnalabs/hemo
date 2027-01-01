@@ -90,6 +90,12 @@ Save it as `films/hello/main.blood`, then copy `package.blood` from `films/first
 <td colspan="2" align="center"><b>Small Talk</b>, two stickmen in a 2.5D park, whose mouths follow their voices while the camera walks all the way around them, framed for 9:16, 4:5, 1:1 and 16:9<br><a href="films/small-talk/film.blood">code</a> · <a href="docs/small-talk.mp4">MP4 with sound</a></td>
 </tr>
 <tr>
+<td colspan="2"><a href="docs/dress-up.mp4"><img src="docs/dress-up.webp" alt="Dress Up: a stickman spins and becomes a boss, a chef, a builder, a doctor, a police officer, a gentleman, a sheriff and a king, then the camera circles all eight"></a></td>
+</tr>
+<tr>
+<td colspan="2" align="center"><b>Dress Up</b>, the costumes that stickmen can wear, seen from all sides<br><a href="films/dress-up/film.blood">code</a> · <a href="docs/dress-up.mp4">MP4</a></td>
+</tr>
+<tr>
 <td colspan="2"><a href="docs/night-shift.mp4"><img src="docs/night-shift.webp" alt="Night Shift: a lighthouse turns its light over a night sea, a buoy rings its bell, then the title appears, with subtitles"></a></td>
 </tr>
 <tr>

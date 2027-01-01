@@ -61,7 +61,7 @@ f.canvas.clear(hemo.hex(0x0b0710))        // fills the space around the stage
 f.stage(1280.0, 720.0) { mut s => slides(mut s) }
 ```
 
-Among the example films, only Small Talk adapts so far.
+Among the example films, only Small Talk and Dress Up adapt so far.
 
 ## Many videos from one film
 
@@ -245,7 +245,9 @@ fn draw(film: Promo, mut f: hemo.Frame) {
 }
 ```
 
-- **Looks:** `hair` is `.Bald`, `.Tuft`, `.Curls`, `.Bob` or `.Beanie`. Set the colors `shirt`, `pants`, `hair_color`, `skin` (white unless you change it) and `ink` for the lines, and give each character another `seed`, so that they blink at different times.
+- **Looks:** `hair` is `.Bald`, `.Tuft`, `.Curls` or `.Bob`. Set the colors `shirt`, `pants`, `hair_color`, `skin` (white unless you change it) and `ink` for the lines, and give each character another `seed`, so that they blink at different times.
+- **Costumes:** start from `hemo.Actor.boss()`, `gentleman`, `chef`, `builder`, `police`, `doctor`, `king` or `sheriff`, and change what you like: `hemo.Actor { hair: .Curls, ..hemo.Actor.chef() }`.
+- **Clothes:** `outfit` is `.Plain`, `.Suit`, `.Uniform`, `.Coat`, `.Dress`, `.Apron` or `.Vest`, in the colors `shirt` and `trim`. `hat` is `.Beanie`, `.Cap`, `.Top`, `.Hard`, `.Crown`, `.Chef`, `.Police` or `.Cowboy`, in `hat_color`. Add `glasses` (`.Round`, `.Shades`), a `beard` (`.Moustache`, `.Full`) in the color of the hair, and a `cape: .Some(color)`. [Dress Up](../films/dress-up/film.blood) shows them.
 - **Faces:** `calm`, `happy`, `angry`, `sad`, `shocked`, `smug` and `bored`. `Face.mix` goes from one to another.
 - **Hands:** `rest`, `hips`, `shrug`, `point`, `wave`, `think` and `watch`, with `Hands.mix`.
 - **Turning:** `turn` is in degrees: 0 faces us, 90 faces right, 180 faces away and -90 faces left. `head` turns the head on top of that, and `sun` says where the light comes from.

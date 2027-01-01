@@ -1,0 +1,9 @@
+/// `dress_up`: a hemo film.
+Package {
+    name: "dress_up"
+    entry: "dress_up.main"
+    deps: [
+        Dep { name: "hemo", caps: [.Clock, .Env, .Fs, .Net, .Process, .Scheduler, .Stdio] },
+        Dep { name: "motion", source: .Blood },
+    ]
+}
