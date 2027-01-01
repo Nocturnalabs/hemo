@@ -2,10 +2,10 @@
 /// still be drawn in any order.
 namespace hemo
 
-/// Which part of a clip `Frame.clip` plays. It starts when the current scene starts.
+/// Which part of a file `Frame.clip` or `Frame.sound` plays. It starts when the current scene starts.
 @derive(Copy)
 pub struct Cut {
-    /// Seconds to skip at the start of the clip.
+    /// Seconds to skip at the start of the file.
     pub from: f32 = 0.0
     /// 0.5 is half speed, 2 is double speed.
     pub speed: f32 = 1.0
@@ -15,8 +15,8 @@ pub struct Cut {
     pub volume: f32 = 1.0
 }
 
-/// A listed clip: its length in film frames, and where its JPEG files go.
-priv struct Clip { name: str, frames: u64, dir: str, matrix: str, loud: bool }
+/// A listed clip: its length in film frames, where its JPEG files go, and which track is its sound.
+priv struct Clip { name: str, frames: u64, dir: str, matrix: str, track: u64 }
 
 /// One picture of a clip that a frame needs.
 @derive(Copy, Eq)
@@ -52,7 +52,8 @@ pub fn Frame.clip(mut f: Frame, name: str, x: f32, y: f32, w: f32, h: f32, look:
         if f.lost.is_empty() { f.lost = name.clone() }
         return
     }
-    if cut.volume > 0.0 && cut.speed > 0.0 { f.heard.push(hear(want.clip, f.clock, now, fps, cut)) }
+    let track = f.album.with { a => a.clips[want.clip].track }
+    if cut.volume > 0.0 && cut.speed > 0.0 { f.heard.push(hear(track, f.clock, now, fps, cut)) }
     for i in 0..f.shots.len() {
         if f.shots[i].want == want {
             f.canvas.picture(f.shots[i].picture, x, y, w, h, look)
@@ -104,7 +105,8 @@ pub fn Album.load_clips(mut a: Album, names: Vec<str>, r: Reel) needs { std.sys.
         let ears = run_tool(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=index", "-of", "default=nw=1", name.clone()])?
         let frames = std.num.max((seconds * r.fps.to_f64() + 0.01).to_u64(), 1)
         let key = cache_key("1|$matrix|$name|${stat.len}|${stat.modified.ns}|${r.w}x${r.h}|${r.fps}")
-        a.clips.push(Clip { name: name.clone(), frames, dir: "out/.clips/$key", matrix, loud: ears.stdout.contains("index=") })
+        a.clips.push(Clip { name: name.clone(), frames, dir: "out/.clips/$key", matrix, track: a.tracks.len() })
+        a.tracks.push(Track { name: name.clone(), seconds: frames.to_f64() / r.fps.to_f64(), loud: ears.stdout.contains("index="), alone: false })
     }
 }
 
@@ -131,7 +133,7 @@ priv fn cut_clips(album: Shared<Album>, r: Reel, wants: Vec<Want>)
         if !blocks.contains(b) { blocks.push(b) }
     }
     for b in blocks {
-        let c = album.with { a => Clip { name: a.clips[b.clip].name.clone(), frames: a.clips[b.clip].frames, dir: a.clips[b.clip].dir.clone(), matrix: a.clips[b.clip].matrix.clone(), loud: false } }
+        let c = album.with { a => Clip { name: a.clips[b.clip].name.clone(), frames: a.clips[b.clip].frames, dir: a.clips[b.clip].dir.clone(), matrix: a.clips[b.clip].matrix.clone(), track: 0 } }
         let done = "${c.dir}/${b.number}"
         if std.sys.Fs.exists(done)? { continue }
         std.sys.Stdio.eprintln("hemo: reading ${c.name} from ${b.number * BLOCK} s")

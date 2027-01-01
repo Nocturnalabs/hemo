@@ -8,7 +8,8 @@ What each version of hemo added, changed or fixed.
 
 - Transitions between scenes, with `f.enter`: fade, slide and wipe, in any direction. The sound of clips crossfades
   with them.
-- Example film Night Shift, which cuts one video clip four ways with its sound and subtitles.
+- Music and sound effects at any moment, with `f.sound`: trim, loop, speed up, and fade them.
+- Example film Night Shift, which cuts one video clip four ways with music and subtitles.
 
 ### Fixed
 

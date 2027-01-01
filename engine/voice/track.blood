@@ -1,0 +1,45 @@
+/// Voice: music, voice-overs and sound effects from files of their own.
+namespace hemo
+
+/// Something that can sound: a listed sound file, or the sound of a clip.
+priv struct Track {
+    name: str
+    seconds: f64
+    /// Whether there is any sound in it.
+    loud: bool
+    /// Sound files are decoded from their start, because seeking in an MP3 can miss by a moment.
+    alone: bool
+}
+
+/// The start of every FFmpeg sound filter here: an even 48 kHz from time zero.
+priv fn even_sound() -> str { "aresample=$RATE:async=1:first_pts=0" }
+
+/// Measures every listed sound file by decoding it, since many state their length only roughly.
+pub fn Album.load_sounds(mut a: Album, names: Vec<str>) needs { std.sys.Fs, std.sys.Process } fails { RenderError, std.sys.IoError } {
+    for name in names {
+        let _ = std.sys.Fs.stat(name)?
+        let said = run_tool(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", name.clone(), "-map", "0:a:0", "-af", even_sound(), "-f", "null", "-progress", "-", "-"])?
+        let micros: u64 = 0
+        for line in said.stdout.lines() {
+            let parts = line.trim().split("=")
+            if parts.len() == 2 && parts[0] == "out_time_us" { micros = std.num.parse_u64(parts[1]) catch { _ => micros } }
+        }
+        if !(said.status is .Code(0)) || micros == 0 { fail RenderError.BadSound { name: name.clone() } }
+        a.tracks.push(Track { name: name.clone(), seconds: micros.to_f64() / 1_000_000.0, loud: true, alone: true })
+    }
+}
+
+priv fn Album.find_sound(a: Album, name: str) -> Option<u64> {
+    for i in 0..a.tracks.len() { if a.tracks[i].alone && a.tracks[i].name == name { return .Some(i) } }
+    .None
+}
+
+/// Plays the file `name`, which the film must list in `sounds`. It starts when the current scene
+/// starts and stops when the scene ends.
+pub fn Frame.sound(mut f: Frame, name: str, cut: Cut) {
+    let .Some(track) = f.album.with { a => a.find_sound(name) } else {
+        if f.lost.is_empty() { f.lost = name.clone() }
+        return
+    }
+    if cut.volume > 0.0 && cut.speed > 0.0 { f.heard.push(hear(track, f.clock, f.now, f.fps, cut)) }
+}

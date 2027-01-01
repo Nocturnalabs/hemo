@@ -16,6 +16,8 @@ pub enum RenderError {
     BadCaptions { name: str, line: u64 }
     /// A clip is not a video that FFmpeg can read, or its pictures went missing from `out/.clips`.
     BadClip { name: str }
+    /// A sound file that FFmpeg cannot read, or one with no sound in it.
+    BadSound { name: str }
     /// `draw` used a file that the film does not list.
     UnlistedFile { name: str }
 }
@@ -85,7 +87,7 @@ pub fn prepare_clips<F: Film + std.Shareable>(film: F, voice: Voice, album: Shar
     needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks }
     fails { RenderError, std.sys.IoError }
 {
-    if !album.with({ a => a.clips.len() > 0 }) { return [] }
+    if !album.with({ a => a.tracks.len() > 0 }) { return [] }
     let numbers: Vec<u64> = []
     for n in from..to { numbers.push(n) }
     let found = std.tasks.par_map(numbers, { n =>

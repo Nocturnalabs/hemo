@@ -84,7 +84,22 @@ s.clip(SHOP, x, y, w, h, hemo.Look { corner: 40.0 }, hemo.Cut { speed: 0.5, loop
 
 `from` is in seconds. Past its end a clip holds its last picture unless it `loops`. Clips sound by
 themselves: set `volume` in `Cut` (0 is silent), animate it to fade, and use 0.0 for b-roll under speech
-or music. `--audio` adds music on top, at full volume. Text over a clip needs a panel or gradient.
+or music. Text over a clip needs a panel or gradient.
+
+## Music and sound effects
+
+```rust
+priv const SONG: str = "films/kopi-senja/assets/song.mp3"
+
+fn sounds(film: KopiSenja) -> Vec<str> { [SONG, DING] }             // in the Film impl, next to draw
+
+f.sound(SONG, hemo.Cut { volume: 0.4 * fade })                      // before the first scene
+s.sequence(20.0, 45.0) { mut g => g.sound(DING, hemo.Cut {}) }      // starts at frame 20 of the scene
+```
+
+A sound starts and stops with its scene or sequence; make that as long as the sound. Keep music near 0.3 to
+0.5 under speech or clips, and fade it out over the last second. Fix any "too loud" message from the export.
+Use only sounds the user gave you or that you made yourself with FFmpeg.
 
 ## Groups
 

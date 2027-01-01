@@ -43,3 +43,51 @@ test "a clip's picture and sound change at the same moment" {
         assert first > 47700 && first < 48300
     }
 }
+
+priv const BEEP: str = "out/.clips/beep.wav"
+
+/// Plays half a second of tone from its silent start, in a scene that begins at frame 15.
+@derive(Copy)
+priv struct SoundFilm { listed: bool }
+
+impl Film for SoundFilm {
+    fn reel(film: SoundFilm) -> Reel { Reel { w: 64, h: 64, fps: 30, frames: 60 } }
+    fn sounds(film: SoundFilm) -> Vec<str> { if film.listed { [BEEP] } else { [] } }
+    fn draw(film: SoundFilm, mut f: Frame) {
+        f.scene("tone", 15.0, 30.0) { mut s => s.sound(BEEP, Cut { from: 0.25, loops: true }) }
+    }
+}
+
+test "a sound file starts with its scene, loops, and stops with it" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        std.sys.Fs.make_dir_all("out/.clips")?
+        // Silent for its first half second, then a tone for the other half.
+        let made = run_tool(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "aevalsrc='0.5*sin(6000*t)*gte(t,0.5)':s=44100:d=1", BEEP])?
+        assert made.status is .Code(0)
+        let voice = Voice.load()?
+        let film = SoundFilm { listed: true }
+        let files = Album.new()
+        files.load_sounds(film.sounds())?
+        assert std.f64.abs(files.tracks[0].seconds - 1.0) < 0.001
+        let album = Shared.new(move files)
+        defer Shared.release(move album)
+        let mixed = mix_sound(album, film.reel(), prepare_clips(film, voice, album, 0, 60)?, "", "out/.clips/beep-mix.wav")?
+        let sound = std.sys.Fs.read(mixed)?
+        // The scene runs from 0.5 s to 1.5 s. The tone in it runs from 0.75 s to 1.25 s.
+        for (from, to, on) in [(0u64, 35900u64, false), (36300, 59700, true), (60300, 96000, false)] {
+            let peak: f32 = 0.0
+            for i in from..to { peak = std.f32.max(peak, std.f32.abs(sample(sound, 44 + i * 4))) }
+            assert (peak > 10000.0) == on
+            if !on { assert peak < 400.0 }
+        }
+    }
+}
+
+test "a sound that is not listed is reported" {
+    provide { std.sys.Host } {
+        let voice = Voice.load()?
+        let album = Shared.new(Album.new())
+        defer Shared.release(move album)
+        assert draw_at(SoundFilm { listed: false }, voice, album, 20.0, 1, []).lost == BEEP
+    }
+}

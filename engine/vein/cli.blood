@@ -27,6 +27,7 @@ pub fn run<F: Film + std.Shareable>(film: F) -> u8
         let files = Album.load(film.pictures(), film.captions())?
         film.reel().check()?
         files.load_clips(film.clips(), film.reel())?
+        files.load_sounds(film.sounds())?
         let album = Shared.new(move files)
         defer Shared.release(move album)
         if o.studio {
@@ -58,7 +59,8 @@ pub fn run<F: Film + std.Shareable>(film: F) -> u8
         RenderError.BadPicture { name } => complain("cannot read the picture '$name'; use PNG, JPEG, WebP, BMP or GIF, up to 64 megapixels")
         RenderError.BadCaptions { name, line } => complain(if line > 0 { "'$name' has a timing that cannot be read on line $line" } else { "'$name' has no subtitles; save it as SRT or WebVTT in UTF-8" })
         RenderError.BadClip { name } => complain("cannot read the video '$name'; if it plays elsewhere, delete out/.clips and try again")
-        RenderError.UnlistedFile { name } => complain("'$name' is used but not listed in the film's pictures(), captions() or clips()")
+        RenderError.BadSound { name } => complain("cannot read the sound '$name'")
+        RenderError.UnlistedFile { name } => complain("'$name' is used but not listed in the film's pictures(), captions(), clips() or sounds()")
         image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit { .. } => complain("the PNG could not be encoded")
     }
 }

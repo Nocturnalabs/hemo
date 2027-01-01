@@ -119,9 +119,34 @@ let fade = hemo.interpolate(s.now, 0.0, 15.0, 0.0, 1.0)
 s.clip(SHOP, 0.0, 0.0, s.w, s.h, hemo.Look {}, hemo.Cut { volume: fade })
 ```
 
-`--audio` adds music or a voice-over on top. Fading or hiding the picture does not change the sound.
+Fading or hiding the picture does not change the sound.
 
 Git is not made for large videos. Keep clips in a repo short, or leave them out of it.
+
+## Music and sound effects
+
+Save a sound in `films/<name>/assets/`, list it in `sounds`, and play it with `f.sound`:
+
+```rust
+impl hemo.Film for Promo {
+    fn sounds(film: Promo) -> Vec<str> { ["films/promo/assets/song.mp3", "films/promo/assets/ding.wav"] }
+
+    fn draw(film: Promo, mut f: hemo.Frame) {
+        let fade = hemo.interpolate(f.now, 270.0, 299.0, 1.0, 0.0)
+        f.sound("films/promo/assets/song.mp3", hemo.Cut { loops: true, volume: 0.4 * fade })
+        f.scene("price", 90.0, 60.0) { mut s => s.sound("films/promo/assets/ding.wav", hemo.Cut {}) }
+    }
+}
+```
+
+A sound starts when its scene starts and stops when the scene ends, so give an effect a scene that is long
+enough for it. It takes the same `hemo.Cut` as a clip. Any format that FFmpeg reads will do; use WAV for
+loops, because an MP3 can leave a tiny gap where it starts over.
+
+Play music before the first scene. Between two scenes, a transition would take it for a part of the earlier
+one and fade it out. If everything together gets too loud, the export says where.
+
+`--audio` still adds one file under the whole film without touching its code.
 
 ## Subtitles
 

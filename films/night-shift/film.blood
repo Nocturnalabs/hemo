@@ -1,7 +1,9 @@
-/// Night Shift: one ten-second clip, cut into a short story with its own sound and subtitles.
+/// Night Shift: one ten-second clip, cut into a short story with music and subtitles.
 namespace night_shift
 
 priv const SEA: str = "films/night-shift/assets/lighthouse.mp4"
+priv const MUSIC: str = "films/night-shift/assets/music.mp3"
+priv const CHIME: str = "films/night-shift/assets/chime.mp3"
 priv const WORDS: str = "films/night-shift/assets/night-shift.srt"
 priv const INK: u32 = 0x070c1c
 priv const PAPER: u32 = 0xf6efdf
@@ -15,10 +17,14 @@ impl hemo.Film for NightShift {
 
     fn clips(film: NightShift) -> Vec<str> { [SEA] }
 
+    fn sounds(film: NightShift) -> Vec<str> { [MUSIC, CHIME] }
+
     fn captions(film: NightShift) -> Vec<str> { [WORDS] }
 
     fn draw(film: NightShift, mut f: hemo.Frame) {
         f.canvas.clear(hemo.hex(INK))
+        // Before the scenes, so that it plays on through their transitions.
+        f.sound(MUSIC, hemo.Cut { volume: 0.5 * hemo.interpolate(f.now, 410.0, 448.0, 1.0, 0.0) })
         f.scene("dusk", 0.0, 102.0) { mut s => dusk(mut s) }
         // Scenes run 14 frames into the next one where that one fades in.
         f.scene("light", 102.0, 122.0) { mut s => light(mut s) }
@@ -62,6 +68,7 @@ priv fn end(mut s: hemo.Frame) {
     let w = hemo.lerp(s.w, 560.0, t)
     let h = hemo.lerp(s.h, 315.0, t)
     s.clip(SEA, hemo.lerp(0.0, 90.0, t), hemo.lerp(0.0, 203.0, t), w, h, hemo.Look { corner: 30.0 * t }, hemo.Cut { from: 5.0, volume: hush })
+    s.sequence(62.0, 82.0) { mut g => g.sound(CHIME, hemo.Cut { volume: 0.3 }) }
     s.text_each("Night Shift", 710.0, 350.0, hemo.Type { size: 88.0, weight: .Bold }, solid(PAPER)) { i =>
         let p = hemo.spring(now, fps, 62.0 + i.to_f32() * 2.0, 0.5, 0.25)
         hemo.Pose { y: (1.0 - p) * 50.0, alpha: p }

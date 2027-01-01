@@ -20,6 +20,8 @@ pub trait Film {
     fn captions(film: Self) -> Vec<str> { [] }
     /// Video files that `draw` uses with `f.clip`.
     fn clips(film: Self) -> Vec<str> { [] }
+    /// Audio files that `draw` uses with `f.sound`.
+    fn sounds(film: Self) -> Vec<str> { [] }
 }
 
 /// One moment of a film: the local clock plus the canvas to draw on.
@@ -46,7 +48,7 @@ pub linear struct Frame {
     /// The clip pictures at hand, and those that `draw` asked for but are not.
     priv shots: Vec<Shot>
     priv wants: Vec<Want>
-    /// The clips that sound in this frame.
+    /// What sounds in this frame.
     priv heard: Vec<Heard>
     /// The image from before the latest scene at this depth, and how many clips sounded by then.
     priv floor: Vec<u8>

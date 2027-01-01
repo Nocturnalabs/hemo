@@ -1,33 +1,33 @@
-/// Voice: the sound of video clips, mixed to follow every cut, speed and volume in a film.
+/// Voice: the mixer. Sound files and video clips follow every cut, speed and volume in a film.
 namespace hemo
 
 /// Samples per second, on each of two channels.
 priv const RATE: u64 = 48000
 
-/// A clip that one film frame plays. Two frames belong to the same stretch of sound when they
+/// A track that one film frame plays. Two frames belong to the same stretch of sound when they
 /// differ only in `gain`.
 @derive(Copy)
 priv struct Heard {
-    clip: u64
+    track: u64
     speed: f32
     loops: bool
-    /// Where the film's first sample would fall in the clip's sound, after the change of speed.
+    /// Where the film's first sample would fall in the track, after the change of speed.
     base: f64
     gain: f32
 }
 
-/// An unbroken stretch of one clip's sound, with its volume in every frame.
+/// An unbroken stretch of one track, with its volume in every frame.
 priv struct Sound { what: Heard, first: u64, gains: Vec<f32> }
 
 priv fn Heard.follows(a: Heard, b: Heard) -> bool {
-    a.clip == b.clip && a.speed == b.speed && a.loops == b.loops && std.f64.abs(a.base - b.base) < 2.0
+    a.track == b.track && a.speed == b.speed && a.loops == b.loops && std.f64.abs(a.base - b.base) < 2.0
 }
 
-/// What a clip sounds like at film frame `clock`, when its scene is `now` frames old.
-priv fn hear(clip: u64, clock: f32, now: f32, fps: f32, cut: Cut) -> Heard {
+/// What a track sounds like at film frame `clock`, when its scene is `now` frames old.
+priv fn hear(track: u64, clock: f32, now: f32, fps: f32, cut: Cut) -> Heard {
     let speed = cut.speed
     let began = (clock - now).to_f64() / fps.to_f64()
-    Heard { clip, speed, loops: cut.loops, base: (cut.from.to_f64() / speed.to_f64() - began) * RATE.to_f64(), gain: cut.volume }
+    Heard { track, speed, loops: cut.loops, base: (cut.from.to_f64() / speed.to_f64() - began) * RATE.to_f64(), gain: cut.volume }
 }
 
 /// Joins what each frame hears into stretches. A clip drawn twice at once, such as over its own
@@ -142,10 +142,10 @@ priv fn tempo(speed: f32) -> str {
     if left == 1.0 { out } else { "$out,adelay=1024S:all=1,atempo=$left" }
 }
 
-/// Mixes everything the clips say, plus the file `audio` if there is one, into a WAV at `to`.
-/// Returns the file to play under the film: `to`, or just `audio` when no clip makes a sound.
+/// Mixes every sound and clip, plus the file `audio` if there is one, into a WAV at `to`.
+/// Returns the file to play under the film: `to`, or just `audio` when nothing in it sounds.
 pub fn mix_sound(album: Shared<Album>, r: Reel, frames: Vec<Vec<Heard>>, audio: str, to: str) -> str
-    needs { std.sys.Fs, std.sys.Process }
+    needs { std.sys.Fs, std.sys.Process, std.sys.Stdio }
     fails { RenderError, std.sys.IoError }
 {
     let fps = r.fps.to_u64()
@@ -153,10 +153,10 @@ pub fn mix_sound(album: Shared<Album>, r: Reel, frames: Vec<Vec<Heard>>, audio: 
     for s in join_sounds(frames) {
         // A speed that changes in every frame has no steady sound to play.
         if s.gains.len() < 2 || s.what.speed > 100.0 { continue }
-        let (name, length, loud) = album.with { a => (a.clips[s.what.clip].name.clone(), a.clips[s.what.clip].frames, a.clips[s.what.clip].loud) }
+        let (name, seconds, loud, alone) = album.with { a => (a.tracks[s.what.track].name.clone(), a.tracks[s.what.track].seconds, a.tracks[s.what.track].loud, a.tracks[s.what.track].alone) }
         if !loud { continue }
         let speed = s.what.speed.to_f64()
-        let whole = std.num.max((length.to_f64() / r.fps.to_f64() / speed * RATE.to_f64()).to_u64(), 1)
+        let whole = std.num.max((seconds / speed * RATE.to_f64() + 0.5).to_u64(), 1)
         let low = std.f64.max(0.0, s.what.base + frame_sample(s.first, fps).to_f64() - 2.0).to_u64()
         let high = std.f64.max(0.0, s.what.base + frame_sample(s.first + s.gains.len(), fps).to_f64() + 2.0).to_u64()
         if high > whole {
@@ -166,7 +166,12 @@ pub fn mix_sound(album: Shared<Album>, r: Reel, frames: Vec<Vec<Heard>>, audio: 
         if low >= high { continue }
         let from = low.to_f64() * speed / RATE.to_f64()
         let len = (high - low).to_f64() * speed / RATE.to_f64()
-        let cmd = std.sys.argv_command(["ffmpeg", "-hide_banner", "-loglevel", "error", "-ss", "$from", "-t", "${len + 0.1}", "-i", name.clone(), "-map", "0:a:0", "-af", "aresample=$RATE:async=1:first_pts=0,apad=pad_dur=0.1${tempo(s.what.speed)}", "-ac", "2", "-ar", "$RATE", "-f", "s16le", "-"])
+        let args: Vec<str> = ["ffmpeg", "-hide_banner", "-loglevel", "error"]
+        if !alone { args.append_move(["-ss", "$from", "-t", "${len + 0.1}"]) }
+        let part = if alone { ",atrim=start=$from:duration=${len + 0.1},asetpts=PTS-STARTPTS" } else { "" }
+        args.append_move(["-i", name.clone(), "-map", "0:a:0", "-af", "${even_sound()}$part,apad=pad_dur=0.1${tempo(s.what.speed)}"])
+        args.append_move(["-ac", "2", "-ar", "$RATE", "-f", "s16le", "-"])
+        let cmd = std.sys.argv_command(args)
         cmd.stdout = .Capture
         cmd.stderr = .Capture
         let said = std.sys.run_bytes(cmd, (high - low) * 4 + 4_000_000)?
@@ -175,6 +180,12 @@ pub fn mix_sound(album: Shared<Album>, r: Reel, frames: Vec<Vec<Heard>>, audio: 
         add_sound(mut mix, s, said.stdout, low, whole, fps)
     }
     if mix.len() == 0 { return audio.clone() }
+    for i in 0..mix.len() {
+        if std.f32.abs(mix[i]) > 1.02 {
+            std.sys.Stdio.eprintln("hemo: the sound is too loud and may distort from ${i / 2 / RATE} s; lower a volume there")
+            break
+        }
+    }
     std.sys.Fs.make_dir_all(std.path.parent(to) ?? ".")?
     if audio.is_empty() {
         std.sys.Fs.write(to, wav(mix))?

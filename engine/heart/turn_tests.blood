@@ -81,7 +81,8 @@ test "clips crossfade with their scenes and sound below them stays" {
     provide { std.sys.Host } {
         let voice = Voice.load()?
         let files = Album.new()
-        files.clips.push(Clip { name: "a.mp4", frames: 600, dir: "", matrix: "", loud: true })
+        files.clips.push(Clip { name: "a.mp4", frames: 600, dir: "", matrix: "", track: 0 })
+        files.tracks.push(Track { name: "a.mp4", seconds: 20.0, loud: true, alone: false })
         let album = Shared.new(move files)
         defer Shared.release(move album)
         let heard = draw_at(FadeFilm {}, voice, album, 31.0, 1, []).heard
