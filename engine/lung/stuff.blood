@@ -194,7 +194,6 @@ pub fn Frame.floor(mut f: Frame, v: View, points: [Spot], stuff: Stuff, color: C
 pub fn Frame.field(mut f: Frame, v: View, stuff: Stuff, color: Color) {
     let line = f.horizon(v)
     f.canvas.fill(Path.rect(0.0, line, f.w, std.f32.max(f.h - line, 0.0) + 2.0, 0.0), .Linear { from: pt(0.0, line), to: pt(0.0, f.h), a: shine(color, 0.16), b: shade(color, 0.16) })
-    let eye = eye_of(v)
     let wide = v.away + 7.0
     if !(stuff is .Grass) {
         let all: [Pt] = [pt(v.at.x - wide, -v.at.z - wide), pt(v.at.x + wide, -v.at.z - wide), pt(v.at.x + wide, -v.at.z + wide), pt(v.at.x - wide, -v.at.z + wide)]
@@ -209,7 +208,6 @@ pub fn Frame.field(mut f: Frame, v: View, stuff: Stuff, color: Color) {
     }
     let size = bit_size(.Grass)
     let blades: Vec<Path> = [Path.new(), Path.new()]
-    let right = wheel(v.yaw)
     let (ci, cj) = (std.f32.floor(v.at.x / size.x).to_i32(), std.f32.floor(v.at.z / size.y).to_i32())
     let reach = ((v.away + 16.0) / size.x).to_i32()
     for j in cj - reach..cj + reach { for i in ci - reach..ci + reach {
