@@ -2,12 +2,16 @@
 
 What each version of hemo added, changed or fixed.
 
-## Unreleased
+## 0.3.0 - 2027-01-01
 
 ### New
 
 - Video clips, with `f.clip`: trim them, change their speed, loop them, and draw over them.
 - Clips bring their own sound, in time with every cut. Set or animate its `volume`, and add music with `--audio`.
+
+### Changed
+
+- hemo now lives at [Nocturnalabs/hemo](https://github.com/Nocturnalabs/hemo). Old links still lead there.
 
 ### Fixed
 

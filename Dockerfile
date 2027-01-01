@@ -39,7 +39,7 @@ COPY --from=tes /lolos /
 COPY --from=render /hemo/out/first-beat.mp4 /
 
 FROM body
-LABEL org.opencontainers.image.source="https://github.com/achmdfzn/hemo" \
+LABEL org.opencontainers.image.source="https://github.com/Nocturnalabs/hemo" \
       org.opencontainers.image.description="A video engine with organs: code goes in, MP4 comes out." \
       org.opencontainers.image.licenses="MIT"
 COPY LICENSE ./
