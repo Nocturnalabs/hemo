@@ -101,6 +101,12 @@ Save it as `films/hello/main.blood`, then copy `package.blood` from `films/dress
 <tr>
 <td colspan="2" align="center"><b>Dress Up</b>, the costumes that stickmen can wear, seen from all sides<br><a href="films/dress-up/film.blood">code</a> · <a href="docs/dress-up.mp4">MP4</a></td>
 </tr>
+<tr>
+<td colspan="2"><a href="docs/first-beat.mp4"><img src="docs/first-beat.webp" alt="First Beat: a heartbeat line, the hemo logo, four animated cards and a closing shot"></a></td>
+</tr>
+<tr>
+<td colspan="2" align="center"><b>First Beat</b>, the first film hemo ever made<br><a href="films/first-beat/film.blood">code</a> · <a href="docs/first-beat.mp4">MP4</a></td>
+</tr>
 </table>
 
 ## Diagnosis

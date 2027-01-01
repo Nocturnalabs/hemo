@@ -10,6 +10,10 @@ What each version of hemo added, changed or fixed.
 - A tool in the skill that turns a script into placeholder voices, word-by-word subtitles and a list of times. It never overwrites a real recording.
 - A sheet in the skill with one picture from every spoken line, to check faces, mouths and subtitles at a glance.
 
+### Changed
+
+- The example film First Beat is back.
+
 ## 0.5.0 - 2027-01-02
 
 ### New
