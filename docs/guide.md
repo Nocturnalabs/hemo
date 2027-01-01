@@ -31,6 +31,7 @@ blood build dress_up.main -o out/dress-up.exe
 
 out/dress-up.exe -o out/dress-up.mp4              # the whole film
 out/dress-up.exe --still 100 -o out/frame.png       # one frame
+out/dress-up.exe --draft -o out/draft.mp4             # a quick look at half size
 out/dress-up.exe --from 5 --to 8 -o out/part.mp4    # only these seconds
 out/dress-up.exe -o out/smooth.mp4 --blur 8         # with motion blur
 out/dress-up.exe -o out/song.mp4 --audio song.mp3   # with audio
@@ -38,9 +39,12 @@ out/dress-up.exe -o out/song.mp4 --audio song.mp3   # with audio
 
 The film decides the length: longer audio is cut, and shorter audio ends in silence.
 
+`--draft` makes the same film with the same sound, at half the width and height and a lower quality. Side Street
+exports about three times faster this way. Leave it out for the final video.
+
 `--from` and `--to` are seconds of the film, and either can be left out. The part looks and sounds like the same
 stretch of the whole film, also with `--audio`, so it is a quick way to check one scene with motion blur. Both work
-with `--ratio` and `--data` too.
+with `--ratio`, `--data` and `--draft` too.
 
 An existing output file is overwritten.
 

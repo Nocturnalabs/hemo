@@ -28,6 +28,7 @@
 | SVG `stroke-dashoffset` | `f.canvas.stroke(path, width, paint, from, to)` |
 | `npx remotion still` | `--still N` |
 | `npx remotion render --frames=150-239` | `--from 5 --to 8`, in seconds |
+| `npx remotion render --scale=0.5` | `--draft`, which also encodes faster |
 | `npx remotion studio` | `.\studio.ps1 film_name` or `--studio` |
 
 The studio's timeline shows the outermost `sequence` and `scene` calls made while drawing frame 0. Call

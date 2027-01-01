@@ -3,7 +3,7 @@ namespace hemo
 
 @derive(cli.Command)
 pub struct Options {
-    @cli.Command(short: "o", help: "Output file; out/film.mp4 by default, out/film.png with --still, out/film-part.mp4 with --from or --to")
+    @cli.Command(short: "o", help: "Output file; out/film.mp4 by default, out/film.png with --still, out/film-part.mp4 with --from or --to, out/film-draft.mp4 with --draft")
     out: Option<str>
     @cli.Command(help: "Render only this frame, as a PNG")
     still: Option<u64>
@@ -11,6 +11,8 @@ pub struct Options {
     from: str
     @cli.Command(help: "Export up to this second of the film", default: "")
     to: str
+    @cli.Command(help: "Export faster, at half the size and a lower quality")
+    draft: bool
     @cli.Command(help: "Motion blur samples per frame, 1 to 16", default: "1")
     blur: u64
     @cli.Command(help: "Audio file to put under the video", default: "")
@@ -30,7 +32,7 @@ pub struct Options {
 /// The file that `-o` names, or the usual one.
 priv fn out_file(o: Options) -> str {
     if o.out is .Some(name) { return name.clone() }
-    if o.still is .Some(_) { "out/film.png" } else if is_part(o) { "out/film-part.mp4" } else { "out/film.mp4" }
+    if o.still is .Some(_) { "out/film.png" } else if o.draft { "out/film-draft.mp4" } else if is_part(o) { "out/film-part.mp4" } else { "out/film.mp4" }
 }
 
 priv fn is_part(o: Options) -> bool { !o.from.is_empty() || !o.to.is_empty() }
@@ -73,6 +75,7 @@ priv fn make<F: Film + std.Shareable>(film: F, o: Options, out: str) -> u8
     needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.tasks.Tasks }
 {
     if is_part(o) && (o.studio || o.still is .Some(_)) { return complain("--from and --to are for exporting a video; leave them out with --still and --studio") }
+    if o.draft && (o.studio || o.still is .Some(_)) { return complain("--draft is for exporting a video; leave it out with --still and --studio") }
     let sizes = read_ratios(film.reel(), o.ratio) catch { BadRatio { text } => return complain("'$text' is not an aspect ratio; write two whole numbers, such as 9:16") }
     if o.studio { return make_one(film, sizes[0], o, out) }
     for r in sizes {
@@ -121,7 +124,7 @@ priv fn make_one<F: Film + std.Shareable>(film: F, r: Reel, o: Options, out: str
         if o.still is .Some(n) {
             std.sys.Fs.write(out, render_still(film, r, voice, album, n, o.blur)?)?
         } else {
-            render_video(film, r, voice, album, out, o.audio, o.blur, from, .Some(to))?
+            render_video(film, r, voice, album, out, o.audio, o.blur, from, .Some(to), o.draft)?
         }
         std.sys.Stdio.eprintln("hemo: wrote $out in ${timer.elapsed_ms()} ms")
         0

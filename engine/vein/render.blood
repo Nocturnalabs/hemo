@@ -106,13 +106,13 @@ pub fn prepare_clips<F: Film + std.Shareable>(film: F, r: Reel, voice: Voice, al
 }
 
 /// Renders one frame as RGBA. `blur` is how many moments inside a half-frame shutter to average;
-/// 1 turns motion blur off.
-pub fn render_frame<F: Film>(film: F, r: Reel, voice: Voice, album: Shared<Album>, number: u64, blur: u64) -> Vec<u8> needs { std.sys.Fs } fails { RenderError } {
+/// 1 turns motion blur off. The picture is `1 / shrink` of full size.
+pub fn render_frame<F: Film>(film: F, r: Reel, voice: Voice, album: Shared<Album>, number: u64, blur: u64, shrink: u32 = 1) -> Vec<u8> needs { std.sys.Fs } fails { RenderError } {
     let taps = std.num.clamp(blur, 1, 16)
     let sums: Vec<u32> = []
     let shots: Vec<Shot> = []
     for i in 0..taps {
-        let Drawn { pixels: px, lost, shots: kept, .. } = draw_full(film, r, voice, album, number.to_f32() + 0.5 * i.to_f32() / taps.to_f32(), 1, move shots)?
+        let Drawn { pixels: px, lost, shots: kept, .. } = draw_full(film, r, voice, album, number.to_f32() + 0.5 * i.to_f32() / taps.to_f32(), shrink, move shots)?
         shots = move kept
         if !lost.is_empty() { fail .UnlistedFile { name: move lost } }
         if taps == 1 { return px }
@@ -137,14 +137,19 @@ pub fn render_still<F: Film + std.Shareable>(film: F, r: Reel, voice: Voice, alb
 }
 
 /// `skip` is the film frame at which the pictures begin, when `audio` begins with the film.
-priv fn ffmpeg_args(r: Reel, out: str, audio: str, skip: u64) -> Vec<str> {
+/// A `draft` takes pictures of half size.
+priv fn ffmpeg_args(r: Reel, out: str, audio: str, skip: u64, draft: bool) -> Vec<str> {
+    let shrink: u32 = if draft { 2 } else { 1 }
+    // Half of an even side can be odd, which H.264 does not take.
+    let even = if draft { "w=ceil(iw/2)*2:h=ceil(ih/2)*2:" } else { "" }
+    let (preset, crf) = if draft { ("veryfast", "23") } else { ("medium", "16") }
     let a: Vec<str> = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
-    a.append_move(["-f", "rawvideo", "-pix_fmt", "rgba", "-s", "${r.w}x${r.h}", "-r", "${r.fps}", "-i", "-"])
+    a.append_move(["-f", "rawvideo", "-pix_fmt", "rgba", "-s", "${r.w / shrink}x${r.h / shrink}", "-r", "${r.fps}", "-i", "-"])
     if !audio.is_empty() { 
         // Silence fills up a short sound, so the sound never decides how long the film is.
         a.append_move(["-i", audio.clone(), "-map", "0:v", "-map", "1:a:0", "-af", "${from_frame(skip, r)},apad", "-c:a", "aac", "-b:a", "192k", "-shortest"])
      }
-    a.append_move(["-vf", "scale=out_color_matrix=bt709:out_range=tv", "-c:v", "libx264", "-preset", "medium", "-crf", "16"])
+    a.append_move(["-vf", "scale=${even}out_color_matrix=bt709:out_range=tv", "-c:v", "libx264", "-preset", preset, "-crf", crf])
     a.append_move(["-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"])
     a.append_move(["-movflags", "+faststart", out.clone()])
     a
@@ -152,8 +157,8 @@ priv fn ffmpeg_args(r: Reel, out: str, audio: str, skip: u64) -> Vec<str> {
 
 /// Renders the whole film to an MP4 at `out`, replacing any file there. Frames are drawn in
 /// parallel, a small batch at a time, and written in order. `from` and `to` export only those frames,
-/// without `to` itself, and the sound that goes with them.
-pub fn render_video<F: Film + std.Shareable>(film: F, r: Reel, voice: Voice, album: Shared<Album>, out: str, audio: str, blur: u64, from: u64 = 0, to: Option<u64> = .None)
+/// without `to` itself, and the sound that goes with them. A `draft` has half the size and is made faster.
+pub fn render_video<F: Film + std.Shareable>(film: F, r: Reel, voice: Voice, album: Shared<Album>, out: str, audio: str, blur: u64, from: u64 = 0, to: Option<u64> = .None, draft: bool = false)
     needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks }
     fails { RenderError, std.sys.IoError }
 {
@@ -163,9 +168,10 @@ pub fn render_video<F: Film + std.Shareable>(film: F, r: Reel, voice: Voice, alb
     let heard = prepare_clips(film, r, voice, album, from, last)?
     let own = "out/.clips/mix-${std.sys.Process.pid()}.wav"
     let sound = mix_sound(album, r, heard, audio, own, from)?
-    let child = std.sys.spawn_stdin(std.sys.argv_command(ffmpeg_args(r, out, sound, if sound == own { 0 } else { from })))?
+    let child = std.sys.spawn_stdin(std.sys.argv_command(ffmpeg_args(r, out, sound, if sound == own { 0 } else { from }, draft)))?
     // Enough frames at once to keep every thread busy, but no more than a quarter of a gigabyte of them.
-    let size = r.w.to_u64() * r.h.to_u64() * 4
+    let shrink: u32 = if draft { 2 } else { 1 }
+    let size = (r.w / shrink).to_u64() * (r.h / shrink).to_u64() * 4
     let batch_len = std.num.clamp(std.tasks.Tasks.width() * 3, 1, std.num.max(std.num.min(268435456 / size, 64), 1))
     let at = from
     let broken = false
@@ -178,7 +184,7 @@ pub fn render_video<F: Film + std.Shareable>(film: F, r: Reel, voice: Voice, alb
         let batch: Vec<u64> = []
         for n in at..end { batch.push(n) }
         ready = scope {
-            let next = fork { std.tasks.par_map_dynamic(batch, 1, { n => try render_frame(film, r, voice, album, n, blur) }) }
+            let next = fork { std.tasks.par_map_dynamic(batch, 1, { n => try render_frame(film, r, voice, album, n, blur, shrink) }) }
             for shot in ready {
                 let px = match shot {
                     .Ok(px) => px

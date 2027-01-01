@@ -67,6 +67,7 @@ No speech: voices are recordings from the user, or mumbles. No HDR video, no HEI
 
 ```sh
 out/<name>.exe -o out/<name>.mp4 --audio lagu.mp3 --blur 8
+out/<name>.exe --draft -o out/<name>-draft.mp4   # half size, about three times faster, for checking
 out/<name>.exe --from 5 --to 8 -o out/<name>-part.mp4   # only these seconds, with their sound
 ```
 
