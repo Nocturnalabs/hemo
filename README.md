@@ -18,6 +18,8 @@ Kode masuk, darah mengalir, MP4 keluar.
 | **Nama** | hemo |
 | **Golongan darah** | [Blood](https://github.com/anomalyco/blood) 0.0.30 |
 | **Kerabat** | Remotion |
+| **Umur** | 0.1.0, masih bayi |
+| **Izin** | [MIT](LICENSE), bebas dipakai dan diubah |
 | **Cara hidup** | Setiap frame adalah fungsi dari nomornya |
 | **Alergi** | Render lewat browser atau GPU; semua bentuk dan huruf digambar sendiri |
 | **Denyut** | Video 10 detik 720p selesai dalam sekitar 2,5 detik[^1] |
@@ -34,6 +36,19 @@ Kode masuk, darah mengalir, MP4 keluar.
 | [`vein`](engine/vein) | Mengalirkan: ekspor MP4, PNG, dan audio |
 
 ## Detak pertama
+
+### Tanpa memasang apa pun
+
+Cukup Docker. Blood, Clang, dan FFmpeg sudah ada di dalam paketnya.
+
+```powershell
+docker run --rm -v "${PWD}/out:/hemo/out" ghcr.io/achmdfzn/hemo kopi-senja
+```
+
+Hasilnya muncul di `out/kopi-senja.mp4`. Untuk film sendiri, tambahkan
+`-v "${PWD}/films:/hemo/films"` dan ganti nama filmnya.
+
+### Dengan studio
 
 Siapkan Blood 0.0.30, Clang 16+, dan FFmpeg. Di Windows, tambah Visual Studio Build Tools.
 
@@ -89,8 +104,14 @@ Simpan di `films/hello/main.blood`, lalu salin `package.blood` dari `films/first
 
 ## Diagnosis
 
-Masih bayi, dan belum bisa memakai klip video, teks beberapa baris, atau emoji. Daftar lengkapnya ada di
+Belum bisa memakai klip video, teks beberapa baris, atau emoji. Daftar lengkapnya ada di
 [panduan](docs/panduan.md#batasan-saat-ini).
+
+## Jadi donor
+
+Bug, ide, film contoh, atau organ baru, semuanya diterima. Mulai dari
+[CONTRIBUTING.md](CONTRIBUTING.md): di sana ada cara menyiapkan, memeriksa, dan menaruh perubahan di
+organ yang tepat.
 
 **Baca lanjut:** [Panduan](docs/panduan.md) untuk studio, ekspor, dan font ·
 [API](docs/api.md) untuk semua fungsi dan padanannya di Remotion

@@ -1,0 +1,7 @@
+.git
+.blood
+.claude
+docs
+out
+**/*.exe
+**/*.pdb

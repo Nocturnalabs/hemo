@@ -37,6 +37,15 @@ out/first-beat.exe -o out/lagu.mp4 --audio lagu.mp3   # dengan audio
 
 File keluaran yang sudah ada akan ditimpa.
 
+## Docker
+
+```powershell
+docker run --rm -v "${PWD}/films:/hemo/films" -v "${PWD}/out:/hemo/out" ghcr.io/achmdfzn/hemo nama-film --blur 8
+```
+
+Hasilnya `out/nama-film.mp4`, atau PNG jika memakai `--still N`. Font di dalamnya DejaVu Sans, jadi
+teks terlihat berbeda dari hasil di Windows. Studio tidak tersedia lewat Docker.
+
 ## Gambar
 
 Simpan logo, foto, atau screenshot di `films/<nama>/assets/`, daftarkan di `pictures`, lalu gambar

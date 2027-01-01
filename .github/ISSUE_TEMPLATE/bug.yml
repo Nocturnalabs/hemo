@@ -1,0 +1,23 @@
+name: Ada yang sakit
+description: Laporkan bug atau hasil gambar yang salah
+labels: [bug]
+body:
+  - type: textarea
+    id: gejala
+    attributes:
+      label: Gejala
+      description: Apa yang terjadi, dan apa yang seharusnya terjadi? Lampirkan frame PNG jika gambarnya salah.
+    validations: {required: true}
+  - type: textarea
+    id: ulang
+    attributes:
+      label: Cara mengulangnya
+      description: Perintah yang dijalankan dan kode film sekecil mungkin.
+      render: rust
+    validations: {required: true}
+  - type: input
+    id: sistem
+    attributes:
+      label: Sistem
+      placeholder: Windows 11, Blood 0.0.30, FFmpeg 8.1
+    validations: {required: true}

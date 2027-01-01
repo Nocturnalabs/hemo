@@ -1,0 +1,18 @@
+#!/bin/sh
+# Renders a film: hemo <film> [options for the film, such as --still 45 or --blur 8]
+set -eu
+film=${1:-}
+case "$film" in
+    ''|-*|*[!a-z0-9-]*) echo "pakai: hemo <nama-film> [--still N] [--blur N] [--audio FILE]" >&2; exit 2 ;;
+esac
+shift
+[ -d "/hemo/films/$film" ] || { echo "hemo: films/$film tidak ada di dalam container" >&2; exit 1; }
+
+kind=mp4
+for word in "$@"; do case "$word" in --still|--still=*) kind=png ;; esac; done
+mkdir -p out
+blood pkg lock >/dev/null
+blood build "$(echo "$film" | tr - _).main" -o "/tmp/$film"
+"/tmp/$film" -o "out/$film.$kind" "$@"
+# Hand the file to whoever owns the mounted folder instead of root.
+chown --reference=out "out/$film.$kind"
