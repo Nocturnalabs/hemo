@@ -1,0 +1,278 @@
+/// Lung: what moves through the air. Dust, smoke and stars are things in a world, so they are behind and
+/// before others from every side. They depend only on the time they are given, like everything else.
+namespace hemo
+
+pub enum Weather { Rain, Snow }
+
+/// A cloud of round lumps, `r` big. It has no shadow. Another `seed` gives another shape.
+pub fn Thing.puff(at: Spot, r: f32, color: Color, seed: u32 = 0) -> Thing { Thing { at, size: r, form: .Puff { color, seed } } }
+
+/// A star with `points` that always faces the camera, `r` from its middle to its tips.
+pub fn Thing.star(at: Spot, r: f32, points: u32, color: Color, spin: f32 = 0.0) -> Thing { Thing { at, size: r, form: .Star { color, points, spin } } }
+
+/// How big a puff is during its life from 0 to 1: it swells fast and shrinks away.
+priv fn swell(u: f32) -> f32 { if u <= 0.0 || u >= 1.0 { 0.0 } else { std.f32.sin(std.f32.pow(u, 0.45) * 3.1415927) } }
+
+/// The dust around something that hits the ground at `at`, `t` seconds after it does. `size` is about
+/// how wide the thing is. Before it lands and when the dust is gone, there is nothing.
+pub fn dust(at: Spot, size: f32, t: f32, color: Color) -> Vec<Thing> {
+    let out: Vec<Thing> = []
+    for i in 0..11u32 {
+        let u = t / (0.55 + 0.4 * random(i + 40))
+        let (s, c) = std.f32.sin_cos((i.to_f32() + 0.6 * random(i + 60)) * 0.571199)
+        let far = size * (0.35 + (0.5 + 0.5 * random(i + 80)) * (1.0 - (1.0 - clamp01(u)) * (1.0 - clamp01(u))))
+        let r = size * (0.16 + 0.14 * random(i + 20)) * swell(u)
+        if r > 0.0 { out.push(Thing.puff(spot(at.x + s * far, at.y + r * 0.6 + size * 0.12 * clamp01(u), at.z + c * far), r, color, i)) }
+    }
+    out
+}
+
+/// Puffs that stay behind something that moves. `path` says where it is at any second, on the ground for a
+/// runner or at the exhaust of a car. Nothing comes out while it stands still.
+pub fn trail(seconds: f32, size: f32, color: Color, path: f32 -> Spot) -> Vec<Thing> {
+    let gap: f32 = 0.1
+    let out: Vec<Thing> = []
+    let last = std.f32.floor(seconds / gap)
+    for k in 0..9u32 {
+        let n = last - k.to_f32()
+        if n < 1.0 { break }
+        let id = n.to_u32() % 100000
+        let (p, before) = (path(n * gap), path((n - 1.0) * gap))
+        if std.f32.hypot(p.x - before.x, std.f32.hypot(p.y - before.y, p.z - before.z)) < 0.05 { continue }
+        let u = (seconds - n * gap) / (0.5 + 0.35 * random(id + 300))
+        let r = size * (0.55 + 0.45 * random(id + 500)) * swell(u)
+        if r <= 0.0 { continue }
+        out.push(Thing.puff(spot(p.x + size * (random(id + 700) - 0.5), p.y + r * 0.6 + size * 0.9 * u, p.z + size * (random(id + 900) - 0.5)), r, color, id))
+    }
+    out
+}
+
+/// A plume that rises from a chimney or a fire and bends with the wind, which blows to the right of a
+/// camera at `yaw` 0. `size` is how big its puffs get.
+pub fn smoke(at: Spot, size: f32, seconds: f32, color: Color, wind: f32 = 0.5) -> Vec<Thing> {
+    let (gap, life) = (0.3f32, 3.0f32)
+    let out: Vec<Thing> = []
+    let last = std.f32.floor(seconds / gap)
+    for k in 0..11u32 {
+        let n = last - k.to_f32()
+        // The plume is already there when the film starts.
+        let id = (n + 1000.0).to_u32() % 100000
+        let u = (seconds - n * gap) / life
+        if u >= 1.0 { break }
+        let r = size * (0.35 + 0.65 * std.f32.sqrt(u)) * (0.8 + 0.3 * random(id)) * std.f32.min(1.0, std.f32.min(u * 9.0, (1.0 - u) * 2.6))
+        if r <= 0.0 { continue }
+        let sway = size * 0.7 * (random(id + 200) - 0.5) * u
+        out.push(Thing.puff(spot(at.x + size * wind * 5.0 * u * u + sway, at.y + size * 5.5 * u, at.z + sway), r, color, id))
+    }
+    out
+}
+
+/// Something bursts or is hit, `t` seconds ago: a flash, then bits that fly off and a cloud.
+pub fn bang(at: Spot, size: f32, t: f32, color: Color) -> Vec<Thing> {
+    let out: Vec<Thing> = []
+    if t < 0.0 || t > 1.1 { return out }
+    for i in 0..12u32 {
+        // Evenly over a ball.
+        let up = 1.0 - (i.to_f32() * 2.0 + 1.0) / 12.0
+        let (s, c) = std.f32.sin_cos(i.to_f32() * 2.39996)
+        let side = std.f32.sqrt(1.0 - up * up)
+        let u = (t - 0.07) / (0.5 + 0.4 * random(i + 30))
+        let far = size * 0.75 * (1.0 - (1.0 - clamp01(u)) * (1.0 - clamp01(u)))
+        let r = size * (0.24 + 0.14 * random(i + 50)) * swell(u)
+        if r > 0.0 { out.push(Thing.puff(spot(at.x + s * side * far, std.f32.max(at.y + up * far, r * 0.6), at.z + c * side * far), r, hex(0xf7efe2), i)) }
+        // Bits fly in an arc and get smaller.
+        let speed = size * (2.6 + 1.6 * random(i + 70))
+        let y = at.y + (1.2 + up) * speed * 0.8 * t - 4.9 * t * t
+        let bit = size * 0.075 * (1.0 - t / 1.1)
+        if y > bit && bit > 0.0 { out.push(Thing.ball(spot(at.x + s * speed * t, y, at.z + c * speed * t), bit, color)) }
+    }
+    if t < 0.2 { out.push(Thing.star(at, size * (0.6 + 3.0 * t), 11, hex(0xffd23e), 20.0)) }
+    out
+}
+
+/// Stars that circle a head that got hit. `at` is the middle of the circle.
+pub fn dizzy(at: Spot, r: f32, seconds: f32) -> Vec<Thing> {
+    let out: Vec<Thing> = []
+    for i in 0..4u32 {
+        let (s, c) = std.f32.sin_cos(seconds * 4.5 + i.to_f32() * 1.5707964)
+        out.push(Thing.star(spot(at.x + s * r, at.y + r * 0.12 * std.f32.sin(seconds * 9.0 + i.to_f32() * 2.0), at.z + c * r), r * 0.3, 5, hex(0xffd23e), seconds * 90.0))
+    }
+    out
+}
+
+/// A jolt that dies out: how far to the right and down everything is, `t` seconds after a hit that is
+/// `strong`. Move a whole picture with it, as in `f.group(Pose { x: j.x, y: j.y })`.
+pub fn jolt(t: f32, strong: f32) -> Pt {
+    if t < 0.0 || t >= 0.7 { return pt(0.0, 0.0) }
+    let left = (1.0 - t / 0.7) * (1.0 - t / 0.7) * strong
+    pt(left * 0.6 * std.f32.sin(t * 61.0), left * std.f32.cos(t * 47.0))
+}
+
+/// The camera after a hit `t` seconds ago, which shakes it by up to `strong` meters.
+pub fn View.shake(v: View, t: f32, strong: f32) -> View {
+    let j = jolt(t, strong)
+    let (s, c) = wheel(v.yaw)
+    View { at: spot(v.at.x + c * j.x, v.at.y + j.y, v.at.z - s * j.x), ..v }
+}
+
+/// Lines that rush toward a place in the picture from all sides. `much` goes from 0, no lines, to 1.
+pub fn Frame.rush(mut f: Frame, x: f32, y: f32, much: f32, color: Color) {
+    if much <= 0.0 { return }
+    // New lines twelve times a second, as if drawn by hand.
+    let drawing = (f.clock / f.fps * 12.0).to_u32() % 1000
+    let reach = std.f32.hypot(std.f32.max(x, f.w - x), std.f32.max(y, f.h - y)) * 1.05
+    let all = Path.new()
+    for i in 0..84u32 {
+        let id = drawing * 84 + i
+        let (s, c) = std.f32.sin_cos((i.to_f32() + 0.9 * random(id)) * 0.0747998)
+        let wide = reach * (0.004 + 0.017 * random(id + 90000))
+        // Farther out along the long side of the picture.
+        let free = 1.0 / std.f32.max(std.f32.hypot(c / f.w, s / f.h) * 2.0, 0.0001)
+        let inner = lerp(reach, free * (0.62 + 0.5 * random(id + 180000)), clamp01(much))
+        if inner >= reach { continue }
+        all.move_to(x + c * inner, y + s * inner)
+        all.line_to(x + c * reach - s * wide, y + s * reach + c * wide)
+        all.line_to(x + c * reach + s * wide, y + s * reach - c * wide)
+        all.close()
+    }
+    f.canvas.fill(all, .Solid(color))
+}
+
+/// Lines behind something `tall` that moves toward `turn`. Draw them before the world. `much` from 0 to 1
+/// is how long they are.
+pub fn Frame.whoosh(mut f: Frame, v: View, at: Spot, tall: f32, turn: f32, much: f32, color: Color) {
+    if much <= 0.0 { return }
+    let drawing = (f.clock / f.fps * 12.0).to_u32() % 1000
+    let way = wheel(turn)
+    let all = Path.new()
+    for i in 0..8u32 {
+        let id = drawing * 8 + i
+        let high = tall * (i.to_f32() + 0.3 + 0.5 * random(id)) / 8.0
+        let near = tall * (0.3 + 0.35 * random(id + 20000))
+        let far = near + tall * (0.5 + 1.1 * random(id + 40000)) * much
+        let .Some(a) = f.see(v, beside(at, way, 0.0, high, -near)) else { continue }
+        let .Some(b) = f.see(v, beside(at, way, 0.0, high, -far)) else { continue }
+        let wide = tall * 0.011 * a.scale
+        // Seen from behind, a line is only a dot.
+        let (dx, dy) = (b.x - a.x, b.y - a.y)
+        let long = std.f32.max(std.f32.hypot(dx, dy), 0.01)
+        let (nx, ny) = (-dy / long * wide, dx / long * wide)
+        all.move_to(a.x + nx, a.y + ny)
+        all.line_to(b.x, b.y)
+        all.line_to(a.x - nx, a.y - ny)
+        all.close()
+    }
+    f.canvas.fill(all, .Solid(color))
+}
+
+/// Where in `[-half, half)` around `middle` a place that repeats every `2 * half` is.
+priv fn around(x: f32, middle: f32, half: f32) -> f32 {
+    let u = (x - middle) / (2.0 * half)
+    middle + (u - std.f32.floor(u + 0.5)) * 2.0 * half
+}
+
+/// Rain or snow in front of everything drawn so far. It falls in the world, so it stays in place when the
+/// camera turns. `much` is 1 for a normal shower. For people in a room, draw it before `f.room`.
+pub fn Frame.weather(mut f: Frame, v: View, kind: Weather, much: f32) {
+    let seconds = f.clock / f.fps
+    let half = v.away * 0.6 + 3.0
+    let high = v.at.y + v.tall + 1.5
+    let snow = kind is .Snow
+    let speed: f32 = if snow { 0.9 } else { 9.5 }
+    // Near drops are longer and wider: three groups by distance.
+    let groups: Vec<Path> = [Path.new(), Path.new(), Path.new()]
+    for i in 0..(std.f32.max(much, 0.0) * 1100.0).to_u32() {
+        let fallen_by = random(i) + seconds * speed * (0.85 + 0.3 * random(i + 10000)) / high
+        let y = high * (1.0 - (fallen_by - std.f32.floor(fallen_by)))
+        let sway = if snow { 0.18 * std.f32.sin(seconds * 1.6 + i.to_f32()) } else { -0.12 * (high - y) }
+        let p = spot(around(random(i + 20000) * 2.0 * half, v.at.x, half) + sway, y, around(random(i + 30000) * 2.0 * half, v.at.z, half))
+        let .Some(a) = f.see(v, p) else { continue }
+        if a.far < v.away * 0.4 { continue }
+        let k: u64 = if a.far < v.away * 0.8 { 0 } else if a.far < v.away * 1.15 { 1 } else { 2 }
+        if snow {
+            let r = a.scale * (0.02 + 0.02 * random(i + 40000))
+            groups[k].move_to(a.x + r, a.y)
+            for e in 1..8u32 { let (s, c) = std.f32.sin_cos(e.to_f32() * 0.7853982); groups[k].line_to(a.x + c * r, a.y + s * r) }
+            groups[k].close()
+            continue
+        }
+        let .Some(b) = f.see(v, spot(p.x + 0.045, p.y + 0.38, p.z)) else { continue }
+        let w = std.f32.max(a.scale * 0.008, 0.7)
+        groups[k].move_to(a.x - w, a.y)
+        groups[k].line_to(a.x + w, a.y)
+        groups[k].line_to(b.x, b.y)
+        groups[k].close()
+    }
+    let color = if snow { hex(0xffffff) } else { hex(0xdcecf7) }
+    for k in 0..3u64 { f.canvas.fill(groups[2 - k], .Solid(color.fade((if snow { 0.95 } else { 0.85 }) - 0.17 * (2 - k).to_f32()))) }
+}
+
+/// Rings where drops hit the ground. Draw them before the world, which then covers them.
+pub fn Frame.splashes(mut f: Frame, v: View, much: f32) {
+    let seconds = f.clock / f.fps
+    let half = v.away * 0.6 + 3.0
+    let flat = std.f32.max(std.f32.abs(wheel(v.pitch).0), 0.06)
+    for i in 0..(std.f32.max(much, 0.0) * 240.0).to_u32() {
+        let t = seconds / 0.45 + random(i + 50000)
+        let turn = std.f32.floor(t)
+        let id = (turn.to_u32() % 1000) * 400 + i
+        let .Some(s) = f.see(v, spot(around(random(id) * 2.0 * half, v.at.x, half), 0.0, around(random(id + 500000) * 2.0 * half, v.at.z, half))) else { continue }
+        if s.far < v.away * 0.3 { continue }
+        let u = t - turn
+        let r = s.scale * (0.03 + 0.13 * u)
+        f.canvas.stroke(oval(s.x, s.y, r, r * flat), std.f32.max(s.scale * 0.016, 1.0), .Solid(hex(0xe8f4fb).fade(0.75 * (1.0 - u))))
+    }
+}
+
+priv fn puff(mut f: Frame, v: View, t: Thing, color: Color, seed: u32) {
+    let .Some(s) = f.see(v, t.at) else { return }
+    let r = t.size * s.scale
+    if r < 0.7 { return }
+    let lumps: Vec<Path> = [oval(s.x, s.y, r * 0.72, r * 0.68)]
+    for i in 0..9u32 {
+        let up = 1.0 - (i.to_f32() * 2.0 + 1.0) / 9.0
+        let (sn, cs) = std.f32.sin_cos(i.to_f32() * 2.39996 + (seed % 97).to_f32())
+        let side = std.f32.sqrt(1.0 - up * up)
+        let .Some(b) = f.see(v, spot(t.at.x + sn * side * t.size * 0.6, t.at.y + up * t.size * 0.5, t.at.z + cs * side * t.size * 0.6)) else { continue }
+        let big = r * (0.34 + 0.16 * random(seed % 10000 * 9 + i))
+        lumps.push(oval(b.x, b.y, big, big))
+    }
+    // Little puffs have finer lines.
+    let line = std.f32.min(std.f32.max(s.scale * 0.03, 1.5), r * 0.3)
+    for p in lumps { f.canvas.stroke(p, line * 2.0, .Solid(NIGHT)) }
+    for p in lumps { f.canvas.fill(p, round_paint(color, s.x, s.y, r, wheel(v.sun - v.yaw))) }
+    if r < 9.0 { return }
+    // Two short strokes along the shaded edge, as in a comic.
+    let curl = Path.new()
+    let flip: f32 = if wheel(v.sun - v.yaw).0 > 0.0 { -1.0 } else { 1.0 }
+    for (far, from, to) in [(0.62f32, 0.1f32, 1.0f32), (0.36, 0.45, 1.25)] {
+        for i in 0..9u32 {
+            let (sn, cs) = std.f32.sin_cos(lerp(from, to, i.to_f32() / 8.0) + 0.3 * random(seed % 10000 + 77))
+            let (x, y) = (s.x + flip * cs * r * far, s.y + sn * r * far)
+            if i == 0 { curl.move_to(x, y) } else { curl.line_to(x, y) }
+        }
+    }
+    f.canvas.stroke(curl, line * 0.7, .Solid(shade(color, 0.5)))
+}
+
+priv fn star_path(s: Seen, r: f32, points: u32, spin: f32) -> Path {
+    let p = Path.new()
+    let n = points * 2
+    for i in 0..n {
+        let (sn, c) = std.f32.sin_cos(i.to_f32() * 6.2831855 / n.to_f32() + spin * 0.017453293)
+        // A flash has tips of different lengths.
+        let out = if i % 2 == 1 { r * (if points > 6 { 0.6 } else { 0.48 }) } else if points > 6 { r * (0.78 + 0.22 * random(i + 7)) } else { r }
+        if i == 0 { p.move_to(s.x + sn * out, s.y - c * out) } else { p.line_to(s.x + sn * out, s.y - c * out) }
+    }
+    p.close()
+    p
+}
+
+priv fn star(mut f: Frame, v: View, t: Thing, color: Color, points: u32, spin: f32) {
+    let .Some(s) = f.see(v, t.at) else { return }
+    let r = t.size * s.scale
+    let shape = star_path(s, r, std.num.max(points, 3), spin)
+    f.canvas.stroke(shape, std.f32.min(std.f32.max(s.scale * 0.03, 1.5), r * 0.25) * 2.0, .Solid(NIGHT))
+    f.canvas.fill(shape, .Solid(color))
+    if points > 6 { f.canvas.fill(star_path(s, r * 0.62, points, spin), .Solid(hex(0xfff8dc))) }
+}

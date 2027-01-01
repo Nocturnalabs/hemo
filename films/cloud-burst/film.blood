@@ -1,0 +1,100 @@
+/// Cloud Burst: every effect once. Dust and speed lines, a heavy landing, a bang, and a shower of rain.
+namespace cloud_burst
+
+@derive(Copy)
+pub struct CloudBurst {}
+
+priv const SAND: u32 = 0xe9d3a4
+
+priv fn sky(mut f: hemo.Frame, v: hemo.View, top: u32, low: u32) {
+    let line = f.horizon(v)
+    f.canvas.fill(hemo.Path.rect(0.0, 0.0, f.w, f.h, 0.0), .Linear { from: hemo.pt(0.0, 0.0), to: hemo.pt(0.0, line), a: hemo.hex(top), b: hemo.hex(low) })
+}
+
+/// Where the runner is, in meters to the right, `t` seconds into the first scene. They brake at the end.
+priv fn run_to(t: f32) -> f32 {
+    if t < 2.2 { return -6.5 + 3.4 * t }
+    let u = std.f32.min((t - 2.2) / 0.5, 1.0)
+    0.98 + 3.4 * 0.5 * (u - u * u / 2.0)
+}
+
+priv fn running(mut f: hemo.Frame, tall: f32) {
+    let t = f.seconds()
+    let x = run_to(t)
+    let speed = hemo.clamp01((run_to(t) - run_to(t - 0.05)) / 0.17)
+    let v = hemo.View { at: hemo.spot(x * 0.8, 0.95, 0.0), yaw: -28.0 + 12.0 * t, pitch: 9.0, tall }
+    sky(mut f, v, 0x6fc0e8, 0xdff2f5)
+    f.field(v, .Plain, hemo.hex(0xd9b36c))
+    f.whoosh(v, hemo.spot(x, 0.0, 0.0), 1.7, 90.0, speed, hemo.hex(0xffffff))
+    let all = hemo.trail(t, 0.24, hemo.hex(SAND), { s => hemo.spot(run_to(s) - 0.15, 0.0, 0.0) })
+    for i in 0..9u32 { all.push(hemo.Thing.post(hemo.spot(i.to_f32() * 2.0 - 9.0, 0.0, -2.2), 0.09, 0.07, 1.0, hemo.hex(0xa9714a))) }
+    all.push(hemo.Thing.person(hemo.spot(x, 0.0, 0.0), 1.7, hemo.Actor.sheriff(), hemo.Act {
+        turn: 90.0, running: if speed > 0.5 { 1.0 } else { 0.0 }, walked: x + 6.5, lean: -10.0 * hemo.clamp01((t - 2.15) * 8.0) * speed, face: hemo.Face.happy()
+    }))
+    f.world(v, all)
+}
+
+priv fn landing(mut f: hemo.Frame, tall: f32) {
+    let t = f.seconds()
+    // The anvil hits the ground after one second.
+    let hit = t - 1.0
+    let y = std.f32.max(0.0, 5.0 - 5.0 * t * t)
+    let v = hemo.View { at: hemo.spot(0.15, 1.0, 0.0), yaw: 14.0 + 8.0 * t, pitch: 11.0, tall }.shake(hit, 0.16)
+    sky(mut f, v, 0x6fc0e8, 0xdff2f5)
+    f.field(v, .Grass, hemo.hex(0x6fae5c))
+    let all = hemo.dust(hemo.spot(0.75, 0.0, 0.0), 1.1, hit, hemo.hex(SAND))
+    let iron = hemo.hex(0x5b6472)
+    for (at, w, h) in [(0.0f32, 0.62f32, 0.16f32), (0.16, 0.3, 0.2), (0.36, 0.8, 0.26)] { all.push(hemo.Thing.block(hemo.spot(0.75, y + at, 0.0), w, h, 0.4, 0.0, iron)) }
+    let scared = hemo.spring(t, 1.0, 1.0, 0.3, 0.3)
+    let hop = if hit > 0.0 && hit < 0.3 { 0.5 * std.f32.sin(hit / 0.3 * 3.1415927) } else { 0.0 }
+    all.push(hemo.Thing.person(hemo.spot(-0.45, 0.0, 0.0), 1.7, hemo.Actor { hair: .Curls, seed: 4, shirt: hemo.hex(0x3b9a86) }, hemo.Act {
+        turn: 20.0 + 40.0 * scared, jump: hop, face: hemo.Face.mix(hemo.Face.calm(), hemo.Face.shocked(), scared), hands: hemo.Hands.mix(hemo.Hands.rest(), hemo.Hands.up(), scared)
+    }))
+    if hit > 0.5 { all.append_move(hemo.dizzy(hemo.spot(-0.45, 1.86, 0.0), 0.42, t)) }
+    f.world(v, all)
+}
+
+priv fn bursting(mut f: hemo.Frame, tall: f32) {
+    let t = f.seconds()
+    let hit = t - 0.9
+    let v = hemo.View { at: hemo.spot(0.0, 0.95, 0.0), yaw: -12.0, pitch: 7.0, tall: tall * hemo.lerp(1.0, 0.82, hemo.clamp01(t / 0.9)) }.shake(hit, 0.1)
+    sky(mut f, v, 0xf08a5d, 0xffd9a0)
+    f.field(v, .Plain, hemo.hex(0xc9784f))
+    let all = hemo.bang(hemo.spot(0.62, 1.35, 0.25), 0.75, hit, hemo.hex(0xe0455a))
+    // Someone blows up a balloon until it bursts.
+    if hit < 0.0 { all.push(hemo.Thing.ball(hemo.spot(0.62, 1.35, 0.25), 0.14 + 0.3 * t, hemo.hex(0xe0455a))) }
+    let after = hemo.clamp01(hit * 8.0)
+    all.push(hemo.Thing.person(hemo.spot(-0.35, 0.0, 0.0), 1.7, hemo.Actor.builder(), hemo.Act {
+        turn: 50.0, hands: hemo.Hands.mix(hemo.Hands.hold(), hemo.Hands.up(), after), face: hemo.Face.mix(hemo.Face.happy(), hemo.Face.shocked(), after)
+    }))
+    f.world(v, all)
+    f.rush(f.w * 0.55, f.h * 0.48, hemo.clamp01(hit * 9.0) * hemo.clamp01((1.3 - hit) * 3.0), hemo.hex(0xffffff))
+}
+
+priv fn shower(mut f: hemo.Frame, tall: f32) {
+    let t = f.seconds()
+    let v = hemo.View { at: hemo.spot(-0.2, 2.1, 0.0), yaw: -30.0 + 16.0 * t, pitch: 8.0, away: 10.0, tall: tall * 1.95 }
+    sky(mut f, v, 0x5c7288, 0xa9bcc6)
+    f.field(v, .Grass, hemo.hex(0x4f8458))
+    f.splashes(v, 1.0)
+    let home = hemo.Thing.house(hemo.spot(-1.5, 0.0, -1.2), 3.0, 2.8, 2.4, 0.0, hemo.hex(0xe2c9a4), hemo.hex(0x9a4a44))
+    let all: Vec<hemo.Thing> = [
+        home
+        hemo.Thing.person(hemo.spot(1.1, 0.0, 0.9), 1.7, hemo.Actor { hair: .Bob, seed: 3, shirt: hemo.hex(0xe6b23c) }, hemo.Act { turn: -10.0, hands: hemo.Hands.raise(), right: .Some(.Umbrella(hemo.hex(0xd8343f))) })
+    ]
+    all.append_move(hemo.smoke(home.chimney(), 0.34, t, hemo.hex(0xd9dde2)))
+    f.world(v, all)
+    f.weather(v, .Rain, 1.0)
+}
+
+impl hemo.Film for CloudBurst {
+    fn reel(film: CloudBurst) -> hemo.Reel { hemo.Reel { w: 1280, h: 720, fps: 30, frames: 360 } }
+    fn draw(film: CloudBurst, mut f: hemo.Frame) {
+        // A narrow picture shows more from top to bottom.
+        let tall: f32 = match f.shape() { .Wide => 2.9, .Square => 3.6, .Tall => 5.0 }
+        f.scene("run", 0.0, 90.0) { mut s => running(mut s, tall) }
+        f.scene("land", 90.0, 90.0) { mut s => landing(mut s, tall) }
+        f.scene("bang", 180.0, 75.0) { mut s => bursting(mut s, tall) }
+        f.scene("rain", 255.0, 105.0) { mut s => shower(mut s, tall) }
+    }
+}

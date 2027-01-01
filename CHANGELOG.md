@@ -10,6 +10,9 @@ What each version of hemo added, changed or fixed.
 - Furniture for rooms: tables, chairs, sofas, beds, cupboards, bookcases, lamps, plants, televisions and rugs.
 - Characters sit, lie down, fall and run, with `sit`, `lie` and `running` in `Act`, and look right from every side.
 - Things to hold: phones, cups, bags, boxes, books, flowers, umbrellas, balloons and sticks, with new poses for the hands.
+- Cartoon effects for a world: dust from a landing or behind a runner, smoke, bangs, and stars around a dizzy head, in the right order from every side.
+- A camera that shakes, lines that rush toward a place or trail behind a runner, and rain and snow with splashes on the ground.
+- Example film Cloud Burst, which shows every effect once.
 - The materials `.Checks` and `.Stripes`, for tiles and wallpaper.
 - Example film Dollhouse, in which a camera circles a room and then stands inside it.
 - The film-making skill can now make stickman stories: a guide from joke to script, shots and acting, and a small story with two characters as the starting point for every new film.

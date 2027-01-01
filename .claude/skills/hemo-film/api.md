@@ -159,6 +159,12 @@ Walls between the camera and the room are left out, so film from anywhere. Furni
 `television(at, w, turn, picture)`, and `things.push(hemo.Thing.rug(at, w, d, turn, color))`. Leave 1 meter free where a
 door opens. Example: `films/dollhouse`.
 
+Effects (`t` is seconds since the hit, and nothing shows before it). Things, for `append_move`: `hemo.dust(at, size, t, color)`,
+`hemo.bang(at, size, t, color)`, `hemo.trail(seconds, 0.24, color, { s => place_at(s) })`, `hemo.smoke(house.chimney(), 0.34, seconds, color)`,
+`hemo.dizzy(above_head, 0.42, seconds)`. Camera: `view.shake(t, 0.1)`. Before `f.world`: `f.whoosh(v, at, 1.7, turn, much, color)`,
+`f.splashes(v, 1.0)`. After it: `f.weather(v, .Rain, 1.0)` or `.Snow` (before `f.room` instead), `f.rush(x, y, much, color)`.
+Example: `films/cloud-burst`.
+
 Meters; x right, y up, z toward the camera at yaw 0. Animate `yaw` to circle, and cut between views. Keep
 things farther out than `away`, or low, so the camera does not pass through them, and do not let them
 stick into each other. Place hills, clouds and the sun with `f.toward(v, direction)` or

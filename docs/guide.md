@@ -61,7 +61,7 @@ f.canvas.clear(hemo.hex(0x0b0710))        // fills the space around the stage
 f.stage(1280.0, 720.0) { mut s => slides(mut s) }
 ```
 
-Small Talk, Dress Up, Side Street and Dollhouse all adapt this way.
+Small Talk, Dress Up, Side Street, Dollhouse and Cloud Burst all adapt this way.
 
 ## Many videos from one film
 
@@ -315,6 +315,34 @@ f.room(v, hemo.Room { w: 5.0, d: 4.0, paper: .Stripes }, [
 Keep furniture clear of the walls and of a door that opens. [Dollhouse](../films/dollhouse/film.blood) shows all of
 this.
 
+## Dust, smoke and rain
+
+Cartoon effects for a world. Dust, smoke and stars are things like all others, so add them with
+`append_move`, and they are behind and before people from every side:
+
+```rust
+let t = f.seconds()
+let hit = t - 1.0                                          // something heavy lands after one second
+let v = hemo.View { tall: 3.2 }.shake(hit, 0.15)
+f.canvas.clear(hemo.hex(0x9fb4c0))
+f.field(v, .Grass, hemo.hex(0x5f9458))
+f.splashes(v, 1.0)
+let things = hemo.dust(hemo.spot(0.0, 0.0, 0.0), 1.0, hit, hemo.hex(0xe9d3a4))
+things.append_move(hemo.trail(t, 0.24, hemo.hex(0xe9d3a4), { s => hemo.spot(3.0 * s - 4.0, 0.0, 1.0) }))
+f.world(v, things)
+f.weather(v, .Rain, 1.0)
+```
+
+- **Dust:** `dust` goes around something that lands. `trail` stays behind something that moves: its last argument says where that is at any second, and nothing comes out while it stands still.
+- **Smoke:** `smoke(at, size, seconds, color)` rises for as long as you draw it. `house.chimney()` is where it leaves a house.
+- **Hits:** `bang` is a flash, a cloud and flying bits. `dizzy` lets stars circle a head.
+- **Shaking:** `view.shake(t, strong)` shakes the camera in meters. `hemo.jolt(t, strong)` is the same in pixels for a flat picture, for the `x` and `y` of a `Pose`.
+- **Speed:** `f.whoosh(v, at, tall, turn, much, color)` draws lines behind a runner; call it before `f.world`. `f.rush(x, y, much, color)` lets lines rush toward a place in the picture from all sides; call it last.
+- **Weather:** `f.weather` is `.Rain` or `.Snow` in front of all you have drawn, and `f.splashes` the rings on the ground, which go before `f.world`. For people in a room, draw the weather before `f.room`, and it is seen through the windows.
+
+The `t` of `dust`, `bang`, `shake` and `jolt` is the time in seconds since the hit. Before it, they do nothing, so there is
+no need to ask. [Cloud Burst](../films/cloud-burst/film.blood) shows all of this.
+
 ## Subtitles
 
 Save an SRT or WebVTT file (UTF-8) in `films/<name>/assets/`, list it in `captions`, and call
@@ -341,6 +369,7 @@ hemo uses a system font (Segoe UI on Windows). Choose other TrueType files with 
 
 ## Current limits
 
+- Rain and snow fall in front of everything, also under a roof or an umbrella.
 - The studio shows films without motion blur.
 - Clips lose their transparency, and HDR clips look washed out.
 - A clip whose `speed` changes from frame to frame jumps around and stays silent.

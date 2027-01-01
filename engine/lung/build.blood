@@ -3,6 +3,11 @@ namespace hemo
 
 /// A house `w` wide, `h` high up to the ridge and `d` deep, whose door faces `turn`.
 pub fn Thing.house(at: Spot, w: f32, h: f32, d: f32, turn: f32, wall: Color, roof: Color) -> Thing { Thing { at, size: h, form: .House { wall, roof, w, d, turn } } }
+/// The top of the chimney of a house, where `smoke` comes out. Of anything else, the middle of its top.
+pub fn Thing.chimney(t: Thing) -> Spot {
+    let .House { w, d, turn, .. } = t.form else { return spot(t.at.x, t.at.y + t.size, t.at.z) }
+    beside(t.at, wheel(turn), w * 0.27, t.size * 1.168, d * 0.2)
+}
 /// A car `h` high that drives toward `turn`. Set `rolled` to how far it has driven, and its wheels turn.
 pub fn Thing.car(at: Spot, h: f32, turn: f32, rolled: f32, color: Color) -> Thing { Thing { at, size: h, form: .Car { color, turn, rolled } } }
 /// A cliff of bare rock with something growing on its top.

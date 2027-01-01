@@ -18,6 +18,9 @@ pub enum Form {
     /// The moving part of a door.
     Leaf { color: Color, w: f32, turn: f32 }
     Rug { color: Color, w: f32, d: f32, turn: f32 }
+    /// A cloud of dust or smoke.
+    Puff { color: Color, seed: u32 }
+    Star { color: Color, points: u32, spin: f32 }
 }
 
 /// One thing in a world. `at` is the middle of its bottom, or of a whole ball.
@@ -64,6 +67,8 @@ priv fn stand_all(mut f: Frame, v: View, given: [Thing]) {
             .Cliff { rock, top, w, d, turn } => cliff(mut f, v, t, rock, top, w, d, turn)
             .Leaf { color, w, turn } => door_leaf(mut f, v, t, color, w, turn)
             .Rug { .. } => {}
+            .Puff { color, seed } => puff(mut f, v, t, color, seed)
+            .Star { color, points, spin } => star(mut f, v, t, color, points, spin)
         }
     }
 }
@@ -115,6 +120,8 @@ priv fn bulk_of(t: Thing) -> Bulk {
     }
     match t.form {
         .Ball { .. } => Bulk { corners: [t.at], r: t.size, ball: true, walls }
+        // Clouds may touch what they are at.
+        .Puff { .. } | .Star { .. } => Bulk { corners: [t.at], r: t.size * 0.4, ball: true, walls }
         .Post { bottom, top, .. } => Bulk { corners: [t.at, up], r: std.f32.max(bottom, top) * 0.8, ball: false, walls }
         _ => Bulk { corners: [t.at, up], r: t.size * 0.12, ball: false, walls }
     }
@@ -166,7 +173,7 @@ priv fn far_to_near(v: View, things: [Thing]) -> Vec<u64> {
     for t in things {
         bulks.push(bulk_of(t))
         // Compare middles, so that a ball on a post is not hidden by it.
-        depth.push(turned(v, if t.form is .Ball { .. } { t.at } else if t.form is .Shins { act, .. } { beside(t.at, wheel(act.turn), 0.0, act.seat * 0.5, t.size * 0.2) } else if fallen_middle(t) is .Some(middle) { middle } else { spot(t.at.x, t.at.y + t.size / 2.0, t.at.z) }).z)
+        depth.push(turned(v, if t.form is .Ball { .. } || t.form is .Puff { .. } || t.form is .Star { .. } { t.at } else if t.form is .Shins { act, .. } { beside(t.at, wheel(act.turn), 0.0, act.seat * 0.5, t.size * 0.2) } else if fallen_middle(t) is .Some(middle) { middle } else { spot(t.at.x, t.at.y + t.size / 2.0, t.at.z) }).z)
     }
     // Only walls decide for sure. Distance then chooses among the things that are free to be drawn, or
     // two people on both sides of a house could hold each other up.
@@ -284,7 +291,7 @@ priv fn ball(mut f: Frame, v: View, t: Thing, color: Color) {
     if t.stuff is .Leaves { return leaves(mut f, v, t, color, s) }
     let shape = oval(s.x, s.y, r, r)
     f.canvas.fill(shape, round_paint(color, s.x, s.y, r, v.light()))
-    edge(mut f, shape, s.scale)
+    edge(mut f, shape, s.scale * std.f32.min(1.0, std.f32.max(t.size / 0.06, 0.3)))
 }
 
 /// A crown of leaves: bunches around the middle that turn with the world, and small leaves on them.

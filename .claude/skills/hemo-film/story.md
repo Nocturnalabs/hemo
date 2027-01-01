@@ -75,9 +75,10 @@ One row per shot, before any code: from, to, who is in it, what happens, which f
 - `squash: -0.05 * mouth.open` lets a body talk along. A start is a short jump: squash, `jump`, squash.
 - Walk with `walked` in meters and `walking: 1.0`, facing the way they go, and bring `walking` back to 0.
 - Nobody freezes. Whoever has nothing to do still looks at whoever speaks.
-
 - They can sit, lie, fall, run and hold things (see `api.md`). Sit down over about 0.5 seconds, and let a fall speed up. An
   object that matters to the joke is in a hand where the camera sees it.
+- Hits get `bang`, `dust` and a `shake` of 0.05 to 0.15 in the same frame, and `rush` for the shock. One big hit per
+  story works better than many.
 
 ## 6. Look
 

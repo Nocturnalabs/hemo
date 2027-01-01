@@ -18,6 +18,7 @@
 | no counterpart | `hemo.Act { sit, seat, lie, running, right: .Some(.Cup(color)) }`, what a character does with body and hands |
 | `<ThreeCanvas>`, in part | `f.world(hemo.View { yaw }, things)`, people and simple shapes that a camera can circle |
 | no counterpart | `f.room(view, hemo.Room {}, fixtures, things)`, a room with doors, windows and furniture |
+| no counterpart | `hemo.dust`, `trail`, `smoke`, `bang` and `dizzy` for a world, `view.shake(t, 0.1)`, `f.rush`, `f.whoosh`, `f.weather(v, .Rain, 1.0)` |
 | no counterpart | `f.say(file, hemo.Cut {})`, which plays a voice listed in `voices` and returns the mouth for it |
 | `<Audio>` | `f.sound(file, hemo.Cut { from, speed, loops, volume })`, with the file listed in `sounds` |
 | `<OffthreadVideo>` | `f.clip(file, x, y, w, h, hemo.Look { ... }, hemo.Cut { ... })`, with the file listed in `clips` |

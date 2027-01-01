@@ -1,0 +1,9 @@
+/// `cloud_burst`: a hemo film.
+Package {
+    name: "cloud_burst"
+    entry: "cloud_burst.main"
+    deps: [
+        Dep { name: "hemo", caps: [.Clock, .Env, .Fs, .Net, .Process, .Scheduler, .Stdio] },
+        Dep { name: "motion", source: .Blood },
+    ]
+}

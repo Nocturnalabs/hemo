@@ -1,0 +1,101 @@
+namespace hemo
+
+test "dust is there only while it should be" {
+    let at = spot(1.0, 0.0, 2.0)
+    let color = hex(0xe9d3a4)
+    for t in [-1.0f32, 0.0, 2.0] { assert dust(at, 1.0, t, color).len() == 0 }
+    let cloud = dust(at, 1.0, 0.2, color)
+    assert cloud.len() > 8
+    // It lies around the place, and not under the ground by more than a little.
+    for p in cloud {
+        let far = std.f32.hypot(p.at.x - at.x, p.at.z - at.z)
+        assert far > 0.2 && far < 1.6 && p.at.y > 0.0
+    }
+    for t in [-0.1f32, 1.2] { assert bang(at, 1.0, t, color).len() == 0 }
+    assert bang(at, 1.0, 0.1, color).len() > 12
+}
+
+test "a trail stays where it was left, and only behind what moves" {
+    let color = hex(0xe9d3a4)
+    assert trail(3.0, 0.3, color, { s => spot(4.0, 0.0, 0.0) }).len() == 0
+    let puffs = trail(3.0, 0.3, color, { s => spot(s * 3.0, 0.0, 0.0) })
+    assert puffs.len() > 3
+    for p in puffs { assert p.at.x < 9.2 && p.at.x > 5.5 }
+    // A moment later the same puff is still at the same place along the way.
+    let later = trail(3.02, 0.3, color, { s => spot(s * 3.0, 0.0, 0.0) })
+    let same = 0u32
+    for p in puffs { for q in later { if std.f32.abs(p.at.x - q.at.x) < 0.0001 { same += 1 } } }
+    assert same >= 3
+}
+
+test "smoke is there from the start and rises from its chimney" {
+    let home = Thing.house(spot(1.0, 0.0, 0.0), 3.0, 3.0, 2.0, 90.0, hex(0xffffff), hex(0xff0000))
+    let top = home.chimney()
+    // The house is turned, so its chimney is at the far side of its middle.
+    assert top.y > 3.0 && std.f32.abs(top.x - 1.4) < 0.01 && top.z < -0.7
+    for seconds in [0.0f32, 40.0] {
+        let plume = smoke(top, 0.4, seconds, hex(0xffffff))
+        assert plume.len() > 7
+        for p in plume { assert p.at.y >= top.y }
+    }
+}
+
+test "a shake is strong at first and then gone" {
+    let v = View {}
+    assert jolt(-0.1, 1.0).y == 0.0 && jolt(0.7, 1.0).y == 0.0 && jolt(0.0, 1.0).y == 1.0
+    for i in 0..70u32 {
+        let t = i.to_f32() / 100.0
+        let j = jolt(t, 1.0)
+        assert std.f32.hypot(j.x, j.y) <= 1.2 * (1.0 - t / 0.7) + 0.0001
+    }
+    assert v.shake(1.0, 0.5).at.y == v.at.y && v.shake(0.0, 0.5).at.y > v.at.y
+}
+
+test "what repeats in the air stays around the camera without moving along" {
+    for i in 0..50u32 {
+        let x = i.to_f32() * 1.7 - 40.0
+        let near = around(x, 3.0, 5.0)
+        assert near >= -2.001 && near <= 8.001
+        // The same place in the world, whole rounds away.
+        let rounds = (near - x) / 10.0
+        assert std.f32.abs(rounds - std.f32.floor(rounds + 0.5)) < 0.001
+    }
+}
+
+@derive(Copy)
+priv struct Sky { rain: f32, rush: f32, puff: bool }
+
+impl Film for Sky {
+    fn reel(film: Sky) -> Reel { Reel { w: 200, h: 200, frames: 1 } }
+    fn draw(film: Sky, mut f: Frame) {
+        f.canvas.clear(hex(0x000000))
+        if film.puff {
+            // White smoke in front of a red ball.
+            f.world(View { at: spot(0.0, 1.0, 0.0) }, [Thing.puff(spot(0.0, 1.0, 1.0), 0.5, hex(0xffffff)), Thing.ball(spot(0.0, 1.0, -1.0), 0.4, hex(0xff0000))])
+        }
+        f.weather(View {}, .Rain, film.rain)
+        f.rush(100.0, 100.0, film.rush, hex(0xffffff))
+    }
+}
+
+priv fn lit_pixels(film: Sky, voice: Voice, album: Shared<Album>) -> (u32, bool) needs { std.sys.Fs } fails { RenderError } {
+    let px = render_frame(film, film.reel(), voice, album, 0, 1)?
+    let count = 0u32
+    for i in 0..px.len() / 4 { if px[i * 4 + 1] > 40 { count += 1 } }
+    (count, px[(100 * 200 + 100) * 4 + 1] > 100)
+}
+
+test "rain and lines fill the picture as much as they are told to" {
+    provide { std.sys.Host } {
+        let voice = Voice.load()?
+        let album = Shared.new(Album.new())
+        defer Shared.release(move album)
+        assert lit_pixels(Sky { rain: 0.0, rush: 0.0, puff: false }, voice, album)?.0 == 0
+        let some = lit_pixels(Sky { rain: 0.5, rush: 0.0, puff: false }, voice, album)?.0
+        assert some > 50 && lit_pixels(Sky { rain: 2.0, rush: 0.0, puff: false }, voice, album)?.0 > some * 2
+        // Lines come from the edge and leave the place they point to free.
+        let (lines, middle) = lit_pixels(Sky { rain: 0.0, rush: 1.0, puff: false }, voice, album)?
+        assert lines > 500 && !middle
+        assert lit_pixels(Sky { rain: 0.0, rush: 0.0, puff: true }, voice, album)?.1
+    }
+}

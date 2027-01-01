@@ -1,0 +1,6 @@
+namespace cloud_burst
+
+/// `blood run cloud_burst.main -- -o out/cloud-burst.mp4`
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } { hemo.run(CloudBurst {}) }
+}
