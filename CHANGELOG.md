@@ -2,7 +2,7 @@
 
 What each version of hemo added, changed or fixed.
 
-## Unreleased
+## 0.4.0 - 2027-01-01
 
 ### New
 

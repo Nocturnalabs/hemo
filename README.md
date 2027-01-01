@@ -18,7 +18,7 @@ Code goes in, blood flows, MP4 comes out.
 | **Name** | hemo |
 | **Blood type** | [Blood](https://github.com/anomalyco/blood) 0.0.30 |
 | **Relatives** | Remotion |
-| **Age** | 0.3.0, watching its first videos |
+| **Age** | 0.4.0, making its first copies of itself |
 | **License** | [MIT](LICENSE), free to use and change |
 | **Way of life** | Every frame is a function of its number |
 | **Allergies** | Rendering through a browser or GPU; it draws every shape and letter itself |
