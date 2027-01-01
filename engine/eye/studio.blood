@@ -81,7 +81,7 @@ priv fn read_head(fd: std.os.Fd) -> str needs { std.sys.Net, std.sys.Clock } fai
 
 priv fn answer<F: Film>(move fd: std.os.Fd, film: F, voice: Voice, album: Shared<Album>, info: str, audio: str, port: u16)
     needs { std.sys.Net, std.sys.Clock, std.sys.Fs }
-    fails { std.sys.IoError, std.Malformed }
+    fails { std.sys.IoError, std.Malformed, RenderError }
 {
     defer std.sys.Net.close_quiet(move fd)
     let head = read_head(fd)?
@@ -95,7 +95,7 @@ priv fn answer<F: Film>(move fd: std.os.Fd, film: F, voice: Voice, album: Shared
         }
         .Still { number, shrink } => {
             if number >= film.reel().frames { return reply(fd, "404 Not Found", "text/plain", "no such frame")? }
-            reply(fd, "200 OK", "application/octet-stream", draw_at(film, voice, album, number.to_f32(), shrink).pixels)?
+            reply(fd, "200 OK", "application/octet-stream", draw_full(film, voice, album, number.to_f32(), shrink, [])?.pixels)?
         }
         .Missing => reply(fd, "404 Not Found", "text/plain", "not found")?
     }
@@ -110,7 +110,7 @@ pub fn studio<F: Film + std.Shareable>(film: F, voice: Voice, album: Shared<Albu
     let r = film.reel()
     r.check()?
     let scenes: Vec<SceneInfo> = []
-    for s in draw_at(film, voice, album, 0.0, 4).scenes { scenes.push(SceneInfo { name: s.name.clone(), from: s.from, len: s.len }) }
+    for s in draw_at(film, voice, album, 0.0, 4, []).scenes { scenes.push(SceneInfo { name: s.name.clone(), from: s.from, len: s.len }) }
     let info = std.json.encode(FilmInfo { w: r.w, h: r.h, fps: r.fps, frames: r.frames, audio: !audio.is_empty(), build: "${std.time.wall_ns()}", scenes: move scenes })
     // Without `reuse_addr: false`, Windows lets two studios share a port.
     let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(port), std.sys.ListenOptions { reuse_addr: false })?

@@ -35,6 +35,8 @@ out/first-beat.exe -o out/smooth.mp4 --blur 8         # with motion blur
 out/first-beat.exe -o out/song.mp4 --audio song.mp3   # with audio
 ```
 
+The film decides the length: longer audio is cut, and shorter audio ends in silence.
+
 An existing output file is overwritten.
 
 ## Docker
@@ -67,6 +69,31 @@ impl hemo.Film for Promo {
 PNG, JPEG, WebP, BMP and GIF work, up to 64 megapixels. Phone photos are turned upright for you. Run
 the film from the root of the repo, because picture paths start there.
 
+## Video clips
+
+Save a video in `films/<name>/assets/`, list it in `clips`, and play it with `f.clip`:
+
+```rust
+impl hemo.Film for Promo {
+    fn clips(film: Promo) -> Vec<str> { ["films/promo/assets/shop.mp4"] }
+
+    fn draw(film: Promo, mut f: hemo.Frame) {
+        f.clip("films/promo/assets/shop.mp4", 0.0, 0.0, f.w, f.h, hemo.Look {}, hemo.Cut { from: 2.5 })
+    }
+}
+```
+
+Any video that FFmpeg reads will do. A clip starts when its `scene` starts. `hemo.Cut` skips `from`
+seconds, changes the `speed`, and starts over at the end with `loops`; otherwise the last picture stays.
+
+The first run saves the parts your film uses as JPEG files in `out/.clips`, roughly 50 MB for 10 seconds
+of detailed 1080p. Later runs reuse them. You can delete that folder at any time.
+
+Clips are silent. To hear one that plays from its start, pass it as the audio too:
+`--audio films/promo/assets/shop.mp4`.
+
+Git is not made for large videos. Keep clips in a repo short, or leave them out of it.
+
 ## Subtitles
 
 Save an SRT or WebVTT file (UTF-8) in `films/<name>/assets/`, list it in `captions`, and call
@@ -93,7 +120,8 @@ hemo uses a system font (Segoe UI on Windows). Choose other TrueType files with 
 ## Current limits
 
 - The studio shows films without motion blur.
-- Video clips cannot be used as source material. A GIF shows only its first frame.
+- Clips have no sound of their own, lose transparency, and HDR clips look washed out.
+- A GIF shows only its first frame with `f.image`; play it with `f.clip` instead.
 - HEIC photos from an iPhone must be converted to JPEG first.
 - Group opacity applies to each shape, so overlapping shapes show through each other while fading.
 - Text runs left to right and breaks at spaces, without ligatures or emoji. TrueType (`glyf`) fonts only.

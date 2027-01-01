@@ -25,11 +25,11 @@ pub struct Picture { pub w: u32, pub h: u32, priv levels: Vec<Level> }
 priv struct Level { w: u64, h: u64, px: Vec<u8> }
 
 /// The files a film declared, by name.
-pub struct Album { priv names: Vec<str>, priv pictures: Vec<Picture>, priv scripts: Vec<Script> }
+pub struct Album { priv names: Vec<str>, priv pictures: Vec<Picture>, priv scripts: Vec<Script>, priv clips: Vec<Clip> }
 
 priv struct Script { name: str, cues: Vec<Cue> }
 
-pub fn Album.new() -> Album { Album { names: [], pictures: [], scripts: [] } }
+pub fn Album.new() -> Album { Album { names: [], pictures: [], scripts: [], clips: [] } }
 
 pub fn Album.add(mut a: Album, name: str, move picture: Picture) {
     a.names.push(name.clone())

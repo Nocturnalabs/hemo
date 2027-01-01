@@ -1,0 +1,165 @@
+/// Skin: video clips. FFmpeg turns the parts a film needs into JPEG files once, so that frames can
+/// still be drawn in any order.
+namespace hemo
+
+/// Which part of a clip `Frame.clip` plays. It starts when the current scene starts.
+@derive(Copy)
+pub struct Cut {
+    /// Seconds to skip at the start of the clip.
+    pub from: f32 = 0.0
+    /// 0.5 is half speed, 2 is double speed.
+    pub speed: f32 = 1.0
+    /// Starts over at the end. Without it, the last picture stays.
+    pub loops: bool = false
+}
+
+/// A listed clip: its length in film frames, and where its JPEG files go.
+priv struct Clip { name: str, frames: u64, dir: str, matrix: str }
+
+/// One picture of a clip that a frame needs.
+@derive(Copy, Eq)
+priv struct Want { clip: u64, number: u64 }
+
+/// That picture, decoded.
+priv struct Shot { want: Want, picture: Picture }
+
+/// Clips are cut into files of this many seconds, so a short part of a long clip stays cheap.
+priv const BLOCK: u64 = 10
+
+/// The picture of a clip to show at local time `now`, both in film frames.
+pub fn clip_frame(now: f32, fps: f32, frames: u64, cut: Cut) -> u64 {
+    // The small addition keeps rounding from showing a picture twice.
+    let at = std.f32.max(0.0, cut.from * fps + now * std.f32.max(cut.speed, 0.0) + 0.01).to_u64()
+    if at < frames { at } else if cut.loops { at % frames } else { frames - 1 }
+}
+
+priv fn Album.want(a: Album, name: str, now: f32, fps: f32, cut: Cut) -> Option<Want> {
+    for i in 0..a.clips.len() {
+        if a.clips[i].name == name { return .Some(Want { clip: i, number: clip_frame(now, fps, a.clips[i].frames, cut) }) }
+    }
+    .None
+}
+
+/// Draws the clip `name`, which the film must list in `clips`, into a box. It has no sound.
+pub fn Frame.clip(mut f: Frame, name: str, x: f32, y: f32, w: f32, h: f32, look: Look, cut: Cut) {
+    let now = f.now
+    let fps = f.fps
+    let .Some(want) = f.album.with { a => a.want(name, now, fps, cut) } else {
+        f.canvas.fill(Path.rect(x, y, w, h, look.corner), .Solid(hex(0xff00ff)))
+        if f.lost.is_empty() { f.lost = name.clone() }
+        return
+    }
+    for i in 0..f.shots.len() {
+        if f.shots[i].want == want {
+            f.canvas.picture(f.shots[i].picture, x, y, w, h, look)
+            return
+        }
+    }
+    f.wants.push(want)
+}
+
+/// A short name for cached files that changes whenever any of `parts` does.
+@overflow(wrap)
+priv fn cache_key(parts: str) -> str {
+    let h: u64 = 14695981039346656037
+    for b in std.bytes.of_str(parts) { h = (h ^ b.to_u64()) * 1099511628211 }
+    "$h"
+}
+
+/// Runs a program to its end and returns what it printed.
+priv fn run_tool(args: Vec<str>) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.argv_command(args)
+    cmd.stdout = .Capture
+    cmd.stderr = .Capture
+    std.sys.Process.run_status(cmd)?
+}
+
+/// Finds out how long each listed clip is.
+pub fn Album.load_clips(mut a: Album, names: Vec<str>, r: Reel) needs { std.sys.Fs, std.sys.Process } fails { RenderError, std.sys.IoError } {
+    for name in names {
+        let stat = std.sys.Fs.stat(name)?
+        let probe: Vec<str> = ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=height,color_space,duration:format=duration", "-of", "default=nw=1", name.clone()]
+        let said = run_tool(probe)?
+        let height: u64 = 0
+        let seconds: f64 = 0.0
+        let named = false
+        for line in said.stdout.lines() {
+            let parts = line.trim().split("=")
+            if parts.len() != 2 { continue }
+            match parts[0] {
+                "height" => { height = std.num.parse_u64(parts[1]) catch { _ => 0 } }
+                "color_space" => { named = parts[1] != "unknown" }
+                // The video's own length comes first, then the file's.
+                "duration" => { if !(seconds > 0.0) { seconds = std.num.parse_f64(parts[1]) catch { _ => 0.0 } } }
+                _ => {}
+            }
+        }
+        if !(said.status is .Code(0)) || height == 0 || !(seconds > 0.0) { fail RenderError.BadClip { name: name.clone() } }
+        // HD video that does not name its colors almost always uses BT.709, but FFmpeg assumes BT.601.
+        let matrix = if !named && height >= 720 { "bt709" } else { "auto" }
+        let frames = std.num.max((seconds * r.fps.to_f64() + 0.01).to_u64(), 1)
+        let key = cache_key("1|$matrix|$name|${stat.len}|${stat.modified.ns}|${r.w}x${r.h}|${r.fps}")
+        a.clips.push(Clip { name: name.clone(), frames, dir: "out/.clips/$key", matrix })
+    }
+}
+
+priv fn cut_args(c: Clip, r: Reel, block: u64, dir: str) -> Vec<str> {
+    let start = block * BLOCK
+    // Begin a second early, so the first picture is the right one and not merely the next one.
+    let early: u64 = if start > 0 { 1 } else { 0 }
+    let size = "scale=w='max(1,trunc(iw*sar))':h=ih,setsar=1,scale=w='min(iw,${r.w})':h='min(ih,${r.h})':force_original_aspect_ratio=increase:in_color_matrix=${c.matrix}:out_color_matrix=bt601:out_range=pc"
+    let a: Vec<str> = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", "${start - early}", "-t", "${BLOCK + early + 1}", "-i", c.name.clone()]
+    a.append_move(["-map", "0:v:0", "-vf", "fps=${r.fps}:start_time=0,trim=start_frame=${early * r.fps.to_u64()},$size,format=yuvj420p"])
+    a.append_move(["-fps_mode", "passthrough", "-frames:v", "${BLOCK * r.fps.to_u64()}", "-q:v", "2", "-start_number", "0", "$dir/%d.jpg"])
+    a
+}
+
+/// Cuts the blocks that `wants` touches and that are not on disk yet.
+priv fn cut_clips(album: Shared<Album>, r: Reel, wants: Vec<Want>)
+    needs { std.sys.Fs, std.sys.Process, std.sys.Stdio }
+    fails { RenderError, std.sys.IoError }
+{
+    let per = BLOCK * r.fps.to_u64()
+    let blocks: Vec<Want> = []
+    for w in wants {
+        let b = Want { clip: w.clip, number: w.number / per }
+        if !blocks.contains(b) { blocks.push(b) }
+    }
+    for b in blocks {
+        let c = album.with { a => Clip { name: a.clips[b.clip].name.clone(), frames: a.clips[b.clip].frames, dir: a.clips[b.clip].dir.clone(), matrix: a.clips[b.clip].matrix.clone() } }
+        let done = "${c.dir}/${b.number}"
+        if std.sys.Fs.exists(done)? { continue }
+        std.sys.Stdio.eprintln("hemo: reading ${c.name} from ${b.number * BLOCK} s")
+        // Work under another name, so a stopped run never leaves a half-filled block behind.
+        let work = "$done-${std.sys.Process.pid()}"
+        std.sys.Fs.make_dir_all(work)?
+        let said = run_tool(cut_args(c, r, b.number, work))?
+        if !(said.status is .Code(0)) {
+            std.sys.Fs.remove_tree(work)?
+            fail RenderError.Ffmpeg { log: said.stderr.clone() }
+        }
+        if std.sys.Fs.exists(done)? { std.sys.Fs.remove_tree(work)? } else { std.sys.Fs.rename(work, done)? }
+    }
+}
+
+/// Decodes the pictures in `wants` that `shots` does not hold yet.
+priv fn load_shots(album: Shared<Album>, r: Reel, wants: Vec<Want>, mut shots: Vec<Shot>) needs { std.sys.Fs } fails { RenderError } {
+    let per = BLOCK * r.fps.to_u64()
+    for want in wants {
+        let have = false
+        for s in shots { if s.want == want { have = true } }
+        if have { continue }
+        let (name, dir) = album.with { a => (a.clips[want.clip].name.clone(), a.clips[want.clip].dir.clone()) }
+        let block = want.number / per
+        let at = want.number % per
+        // Some files claim to be a little longer than their last picture.
+        let bytes: Vec<u8> = []
+        while true {
+            bytes = std.sys.Fs.read("$dir/$block/$at.jpg") catch { std.sys.IoError { .. } => [] }
+            if bytes.len() > 0 || at == 0 { break }
+            at -= 1
+        }
+        let picture = Picture.decode(bytes) catch { _ => fail RenderError.BadClip { name: move name } }
+        shots.push(Shot { want, picture: move picture })
+    }
+}

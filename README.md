@@ -30,7 +30,7 @@ Code goes in, blood flows, MP4 comes out.
 |---|---|
 | [`heart`](engine/heart) | Keeps time: frames and scenes |
 | [`muscle`](engine/muscle) | Moves: easing and springs |
-| [`skin`](engine/skin) | Draws: shapes, color, photos and logos |
+| [`skin`](engine/skin) | Draws: shapes, color, photos and video clips |
 | [`voice`](engine/voice) | Speaks: text, fonts and subtitles |
 | [`eye`](engine/eye) | Sees: a studio with a timeline |
 | [`vein`](engine/vein) | Carries: MP4, PNG and audio export |
@@ -93,7 +93,7 @@ Save it as `films/hello/main.blood`, then copy `package.blood` from `films/first
 
 ## Diagnosis
 
-No video clips as source material and no emoji yet. The [guide](docs/guide.md#current-limits) has the
+Video clips play without their own sound, and there is no emoji yet. The [guide](docs/guide.md#current-limits) has the
 full list, and the [changelog](CHANGELOG.md) shows what each version added or fixed.
 
 ## Become a donor

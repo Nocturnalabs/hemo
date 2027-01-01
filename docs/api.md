@@ -11,6 +11,7 @@
 | `spring()` | `hemo.spring(now, fps, start, seconds, bounce)` |
 | `random(seed)` | `hemo.random(seed)` |
 | `<Img src>` | `f.image(file, x, y, w, h, hemo.Look { ... })`, with the file listed in `pictures` |
+| `<OffthreadVideo>` | `f.clip(file, x, y, w, h, hemo.Look { ... }, hemo.Cut { ... })`, with the file listed in `clips` |
 | `parseSrt()` and a caption component | `f.captions(file, hemo.Caption { ... })`, with the file listed in `captions` |
 | CSS `transform` and `opacity` | `f.group(hemo.Pose { x, y, scale, rotate, alpha }) { mut g => ... }` |
 | SVG `stroke-dashoffset` | `f.canvas.stroke(path, width, paint, from, to)` |
@@ -28,6 +29,8 @@ them all without an `if`, so none goes missing from the timeline.
 - `f.image(file, x, y, w, h, look)` draws a photo or logo into a box. `hemo.Look` has `fit` (`.Cover`
   fills the box, `.Contain` shows everything), `corner`, `zoom`, `focus_x` and `focus_y`.
   `f.image_size(file)` gives the original size.
+- `f.clip(file, x, y, w, h, look, cut)` plays a video in a box, framed by the same `hemo.Look`. `hemo.Cut`
+  has `from` (seconds to skip), `speed` and `loops`.
 - `f.glow { mut g => ... }` draws with additive light.
 - `Paint` is `.Solid(color)`, `.Linear { from, to, a, b }` or `.Radial { center, radius, a, b }`.
 - `f.text(words, x, y, type, paint)` puts the text's baseline at `y`.

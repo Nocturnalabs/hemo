@@ -27,8 +27,9 @@ Folder names use `-`; the package is the same name with `_`.
 2. **Plan scenes** in frames: one idea each, 2 to 4 seconds, overlapping by 6 to 10 frames. An
    object that stays on screen across scenes must be drawn by one scene at a time, or by `draw`
    itself; drawn twice, its see-through parts flash.
-3. **Gather pictures**, if any: copy the user's logo, photos or screenshots into
-   `films/<name>/assets/`. Look at each one with Read before placing it. Never redraw a real logo
+3. **Gather pictures and clips**, if any: copy the user's logo, photos, screenshots or videos into
+   `films/<name>/assets/`. Look at each one with Read before placing it; for a
+   video, pull a few frames with FFmpeg first. Never redraw a real logo
    from memory; ask for the file.
 4. **`new`**, then write `film.blood`. Read [api.md](api.md) before the first line.
 5. **`sheet`**, then open the PNG with Read. Look at it properly; compiling proves nothing about
@@ -54,8 +55,8 @@ Folder names use `-`; the package is the same name with `_`.
 
 ## What hemo cannot do yet
 
-No video clips, no HEIC photos, no 3D, no blur filter, no emoji, TrueType fonts
-only. Draw objects from paths, or use picture files the user gives you. Extending the engine is a separate job; ask first.
+No sound from video clips, no HEIC photos, no 3D, no blur filter, no emoji, TrueType fonts
+only. Draw objects from paths, or use picture and video files the user gives you. Extending the engine is a separate job; ask first.
 
 ## Exporting with more
 

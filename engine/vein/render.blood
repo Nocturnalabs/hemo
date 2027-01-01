@@ -14,7 +14,9 @@ pub enum RenderError {
     BadPicture { name: str }
     /// A subtitle file is not UTF-8, has no subtitles (line 0), or has a bad timing at `line`.
     BadCaptions { name: str, line: u64 }
-    /// `draw` used a file that neither `pictures` nor `captions` lists.
+    /// A clip is not a video that FFmpeg can read, or its pictures went missing from `out/.clips`.
+    BadClip { name: str }
+    /// `draw` used a file that the film does not list.
     UnlistedFile { name: str }
 }
 
@@ -25,10 +27,11 @@ pub fn Reel.check(r: Reel) fails { RenderError } {
 }
 
 /// A drawn frame and the scenes the film announced while drawing it.
-priv struct Drawn { pixels: Vec<u8>, scenes: Vec<Scene>, lost: str }
+priv struct Drawn { pixels: Vec<u8>, scenes: Vec<Scene>, lost: str, shots: Vec<Shot>, wants: Vec<Want> }
 
-/// Draws the film at time `now`, in frames, at `1 / shrink` of full size.
-priv fn draw_at<F: Film>(film: F, voice: Voice, album: Shared<Album>, now: f32, shrink: u32) -> Drawn {
+/// Draws the film at time `now`, in frames, at `1 / shrink` of full size, with the clip pictures in
+/// `shots`. Any others it needs come back in `wants`.
+priv fn draw_at<F: Film>(film: F, voice: Voice, album: Shared<Album>, now: f32, shrink: u32, move shots: Vec<Shot>) -> Drawn {
     let r = film.reel()
     let f = Frame {
         now
@@ -43,23 +46,62 @@ priv fn draw_at<F: Film>(film: F, voice: Voice, album: Shared<Album>, now: f32, 
         clock: now
         album: album.share()
         lost: ""
+        shots: move shots
+        wants: []
     }
     let scale = 1.0 / shrink.to_f32()
     f.canvas.mat = Mat { a: scale, d: scale }
     film.draw(mut f)
-    let Frame { canvas, scenes, album: mine, lost, .. } = move f
+    let Frame { canvas, scenes, album: mine, lost, shots: kept, wants, .. } = move f
     Shared.release(move mine)
     let Canvas { pixels, .. } = move canvas
-    Drawn { pixels: move pixels, scenes: move scenes, lost: move lost }
+    Drawn { pixels: move pixels, scenes: move scenes, lost: move lost, shots: move kept, wants: move wants }
+}
+
+/// The clip pictures the film needs at `now`, found by drawing it on a tiny canvas.
+priv fn wants_at<F: Film>(film: F, voice: Voice, album: Shared<Album>, now: f32) -> Vec<Want> {
+    if !album.with({ a => a.clips.len() > 0 }) { return [] }
+    let Drawn { wants, .. } = draw_at(film, voice, album, now, 64, [])
+    wants
+}
+
+/// Like `draw_at`, but reads the clip pictures it needs. `shots` may hold some already.
+priv fn draw_full<F: Film>(film: F, voice: Voice, album: Shared<Album>, now: f32, shrink: u32, move shots: Vec<Shot>) -> Drawn
+    needs { std.sys.Fs }
+    fails { RenderError }
+{
+    load_shots(album, film.reel(), wants_at(film, voice, album, now), mut shots)?
+    draw_at(film, voice, album, now, shrink, move shots)
+}
+
+/// Gets the clips ready for drawing frames `from` up to `to`.
+pub fn prepare_clips<F: Film + std.Shareable>(film: F, voice: Voice, album: Shared<Album>, from: u64, to: u64)
+    needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks }
+    fails { RenderError, std.sys.IoError }
+{
+    if !album.with({ a => a.clips.len() > 0 }) { return }
+    let numbers: Vec<u64> = []
+    for n in from..to { numbers.push(n) }
+    let found = std.tasks.par_map(numbers, { n =>
+        let wants = wants_at(film, voice, album, n.to_f32())
+        // Motion blur also looks up to half a frame ahead.
+        wants.append_move(wants_at(film, voice, album, n.to_f32() + 0.5))
+        wants
+    })
+    let all: Vec<Want> = []
+    for some in found { for w in some { all.push(w) } }
+    cut_clips(album, film.reel(), all)?
 }
 
 /// Renders one frame as RGBA. `blur` is how many moments inside a half-frame shutter to average;
 /// 1 turns motion blur off.
-pub fn render_frame<F: Film>(film: F, voice: Voice, album: Shared<Album>, number: u64, blur: u64) -> Vec<u8> fails { RenderError } {
+pub fn render_frame<F: Film>(film: F, voice: Voice, album: Shared<Album>, number: u64, blur: u64) -> Vec<u8> needs { std.sys.Fs } fails { RenderError } {
     let taps = std.num.clamp(blur, 1, 16)
     let sums: Vec<u32> = []
+    let shots: Vec<Shot> = []
     for i in 0..taps {
-        let Drawn { pixels: px, lost, .. } = draw_at(film, voice, album, number.to_f32() + 0.5 * i.to_f32() / taps.to_f32(), 1)
+        let Drawn { pixels: px, lost, shots: kept, .. } = draw_full(film, voice, album, number.to_f32() + 0.5 * i.to_f32() / taps.to_f32(), 1, move shots)?
+        shots = move kept
         if !lost.is_empty() { fail .UnlistedFile { name: move lost } }
         if taps == 1 { return px }
         if i == 0 { sums = Vec.filled(px.len(), 0) }
@@ -72,17 +114,24 @@ pub fn render_frame<F: Film>(film: F, voice: Voice, album: Shared<Album>, number
 }
 
 /// Renders one frame as a PNG file's bytes.
-pub fn render_still<F: Film>(film: F, voice: Voice, album: Shared<Album>, number: u64, blur: u64) -> Vec<u8> fails { RenderError, image.Error } {
+pub fn render_still<F: Film + std.Shareable>(film: F, voice: Voice, album: Shared<Album>, number: u64, blur: u64) -> Vec<u8>
+    needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks }
+    fails { RenderError, std.sys.IoError, image.Error }
+{
     let r = film.reel()
     r.check()?
     if number >= r.frames { fail .NoSuchFrame { last: r.frames - 1 } }
+    prepare_clips(film, voice, album, number, number + 1)?
     image.png_encode(image.Image { w: r.w, h: r.h, pixels: render_frame(film, voice, album, number, blur)? })?
 }
 
 priv fn ffmpeg_args(r: Reel, out: str, audio: str) -> Vec<str> {
     let a: Vec<str> = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
     a.append_move(["-f", "rawvideo", "-pix_fmt", "rgba", "-s", "${r.w}x${r.h}", "-r", "${r.fps}", "-i", "-"])
-    if !audio.is_empty() { a.append_move(["-i", audio.clone(), "-c:a", "aac", "-b:a", "192k", "-shortest"]) }
+    if !audio.is_empty() { 
+        // Silence fills up a short sound, so the sound never decides how long the film is.
+        a.append_move(["-i", audio.clone(), "-map", "0:v", "-map", "1:a:0", "-af", "apad", "-c:a", "aac", "-b:a", "192k", "-shortest"])
+     }
     a.append_move(["-vf", "scale=out_color_matrix=bt709:out_range=tv", "-c:v", "libx264", "-preset", "medium", "-crf", "16"])
     a.append_move(["-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"])
     a.append_move(["-movflags", "+faststart", out.clone()])
@@ -92,16 +141,18 @@ priv fn ffmpeg_args(r: Reel, out: str, audio: str) -> Vec<str> {
 /// Renders the whole film to an MP4 at `out`, replacing any file there. Frames are drawn in
 /// parallel, a small batch at a time, and written in order.
 pub fn render_video<F: Film + std.Shareable>(film: F, voice: Voice, album: Shared<Album>, out: str, audio: str, blur: u64)
-    needs { std.sys.Process, std.sys.Stdio, std.tasks.Tasks }
+    needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks }
     fails { RenderError, std.sys.IoError }
 {
     let r = film.reel()
     r.check()?
+    prepare_clips(film, voice, album, 0, r.frames)?
     let child = std.sys.spawn_stdin(std.sys.argv_command(ffmpeg_args(r, out, audio)))?
     let width = std.num.clamp(std.tasks.Tasks.width(), 1, 16)
     let at: u64 = 0
     let broken = false
     let lost = ""
+    let gone = ""
     while at < r.frames && !broken {
         let end = std.num.min(at + width, r.frames)
         let batch: Vec<u64> = []
@@ -111,6 +162,7 @@ pub fn render_video<F: Film + std.Shareable>(film: F, voice: Voice, album: Share
             let px = match shot {
                 .Ok(px) => px
                 .Err(.UnlistedFile { name }) => { lost = name.clone(); broken = true; break }
+                .Err(.BadClip { name }) => { gone = name.clone(); broken = true; break }
                 .Err(_) => { broken = true; break }
             }
             // A failed write means FFmpeg quit; its log below says why.
@@ -121,5 +173,6 @@ pub fn render_video<F: Film + std.Shareable>(film: F, voice: Voice, album: Share
     }
     let done = std.sys.PipeChild.close(move child)?
     if !lost.is_empty() { fail .UnlistedFile { name: move lost } }
+    if !gone.is_empty() { fail .BadClip { name: move gone } }
     if broken || !(done.status is .Code(0)) { fail .Ffmpeg { log: done.stderr.clone() } }
 }

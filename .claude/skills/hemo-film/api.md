@@ -66,6 +66,20 @@ WebP, BMP and GIF (first frame) work. The default fit, `.Cover`, fills the box a
 and `focus_y` (0 to 1) choose what stays, `corner` rounds the corners, `zoom` pushes in. To fade,
 turn or scale a picture, put it in a group. `f.image_size(file)` gives `(width, height)`.
 
+## Video clips
+
+```rust
+priv const SHOP: str = "films/kopi-senja/assets/shop.mp4"
+
+fn clips(film: KopiSenja) -> Vec<str> { [SHOP] }                    // in the Film impl, next to draw
+
+s.clip(SHOP, 0.0, 0.0, s.w, s.h, hemo.Look {}, hemo.Cut { from: 2.5 })   // starts with its scene
+s.clip(SHOP, x, y, w, h, hemo.Look { corner: 40.0 }, hemo.Cut { speed: 0.5, loops: true })
+```
+
+`from` is in seconds. Past its end a clip holds its last picture unless it `loops`. Clips are silent: export with
+`--audio` for sound, which starts at the start of the film. Text over a clip needs a panel or gradient.
+
 ## Groups
 
 ```rust

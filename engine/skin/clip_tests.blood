@@ -1,0 +1,24 @@
+namespace hemo
+
+test "a clip plays at the film's pace from its cut" {
+    assert clip_frame(0.0, 30.0, 300, Cut {}) == 0
+    assert clip_frame(7.0, 30.0, 300, Cut {}) == 7
+    assert clip_frame(7.0, 30.0, 300, Cut { from: 2.0 }) == 67
+    assert clip_frame(8.0, 30.0, 300, Cut { speed: 0.5 }) == 4
+    assert clip_frame(8.0, 30.0, 300, Cut { speed: 2.0 }) == 16
+    // Every film frame gets its own picture, whatever the rounding of `from`.
+    for n in 0..200u64 { assert clip_frame(n.to_f32(), 30.0, 300, Cut { from: 1.1 }) == 33 + n }
+}
+
+test "a clip that ends holds its last picture or starts over" {
+    assert clip_frame(300.0, 30.0, 300, Cut {}) == 299
+    assert clip_frame(9999.0, 30.0, 300, Cut {}) == 299
+    assert clip_frame(300.0, 30.0, 300, Cut { loops: true }) == 0
+    assert clip_frame(305.0, 30.0, 300, Cut { loops: true }) == 5
+    assert clip_frame(5.0, 30.0, 300, Cut { from: -9.0 }) == 0
+}
+
+test "the cache key follows every part" {
+    assert cache_key("a|1") == cache_key("a|1")
+    assert cache_key("a|1") != cache_key("a|2")
+}

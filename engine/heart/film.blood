@@ -18,6 +18,8 @@ pub trait Film {
     fn pictures(film: Self) -> Vec<str> { [] }
     /// SRT or WebVTT files that `draw` uses with `f.captions`.
     fn captions(film: Self) -> Vec<str> { [] }
+    /// Video files that `draw` uses with `f.clip`.
+    fn clips(film: Self) -> Vec<str> { [] }
 }
 
 /// One moment of a film: the local clock plus the canvas to draw on.
@@ -41,6 +43,9 @@ pub linear struct Frame {
     priv album: Shared<Album>
     /// The first unlisted file that `draw` asked for.
     priv lost: str
+    /// The clip pictures at hand, and those that `draw` asked for but are not.
+    priv shots: Vec<Shot>
+    priv wants: Vec<Want>
 }
 
 /// A stretch of a film, in frames.

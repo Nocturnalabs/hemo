@@ -2,6 +2,16 @@
 
 What each version of hemo added, changed or fixed.
 
+## Unreleased
+
+### New
+
+- Video clips, with `f.clip`: trim them, change their speed, loop them, and draw over them.
+
+### Fixed
+
+- Audio that is shorter than the film no longer cuts the film short.
+
 ## 0.2.0 - 2027-01-01
 
 ### New
