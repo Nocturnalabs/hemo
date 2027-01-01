@@ -219,7 +219,8 @@ f.captions(SRT, hemo.Caption {})                                    // last in d
 Cue times count from the start of the film, also inside a scene. `Caption` fields, all optional:
 `size` (pixels), `bottom` and `width` (0 to 1 of the film), `weight`, `color`, `edge` (the black outline), `back` (a box, off by default). On Reels and
 TikTok use `bottom: 0.8`, above the app's own buttons. Lines wrap and balance by themselves; tags
-such as `<i>` are dropped. Write the SRT yourself from the script when the user has none, but never
+such as `<i>` are dropped. `spoken: .Some(color)` lights up the word
+being said, for WebVTT files with word times: `This <00:00.400>is <00:00.900>hemo`. Write the SRT yourself from the script when the user has none, but never
 guess the words of a recording.
 
 ## Data

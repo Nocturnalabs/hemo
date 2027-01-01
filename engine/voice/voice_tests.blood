@@ -38,10 +38,10 @@ test "SRT with Windows line ends, tags and two-line cues" {
 }
 
 test "only real tags are removed" {
-    assert untag("<b>a</b> <font color=red>b</font>") == "a b"
-    assert untag("a <b tanpa tutup") == "a <b tanpa tutup"
-    assert untag("{a} 1 < 2 > 1") == "{a} 1 < 2 > 1"
-    assert untag("1 <2 dan 3> 2") == "1 <2 dan 3> 2"
+    assert untag("<b>a</b> <font color=red>b</font>").0 == "a b"
+    assert untag("a <b tanpa tutup").0 == "a <b tanpa tutup"
+    assert untag("{a} 1 < 2 > 1").0 == "{a} 1 < 2 > 1"
+    assert untag("1 <2 dan 3> 2").0 == "1 <2 dan 3> 2"
 }
 
 test "WebVTT with short times and settings" {
@@ -68,4 +68,59 @@ test "a cue shows from its start until just before its end" {
     assert cue_at(cues, 1.0) == .Some("a")
     assert cue_at(cues, 1.6) == .Some("b")
     assert cue_at(cues, 3.0) is .None
+}
+
+test "word times say which letters are spoken" {
+    let cue = read_cues("WEBVTT\n\n00:01.000 --> 00:04.000\nsaid before\nso<00:02.000><c> R&amp;B</c> <00:03.000>is\nhere\n")?[0].clone()
+    assert cue.words == "said before\nso R&B is\nhere"
+    // "saidbefore" has ten letters, and no time of its own.
+    assert cue.spoken_at(0.5) == (0, 0)
+    assert cue.spoken_at(1.0) == (10, 12)
+    assert cue.spoken_at(2.0) == (12, 15)
+    assert cue.spoken_at(2.99) == (12, 15)
+    assert cue.spoken_at(3.5) == (15, 21)
+    // A file without word times lights up nothing.
+    assert read_cues("1\n00:00:01,000 --> 00:00:02,000\nHalo\n")?[0].spoken_at(1.5) == (0, 0)
+}
+
+/// Two words on two lines, whose second word starts after one second.
+@derive(Copy)
+priv struct Sung { spoken: Option<Color> }
+
+impl Film for Sung {
+    fn reel(film: Sung) -> Reel { Reel { w: 200, h: 200, fps: 2, frames: 4 } }
+    fn draw(film: Sung, mut f: Frame) {
+        f.canvas.clear(hex(0x0000ff))
+        // Two lines that meet in the middle of the picture.
+        f.captions("sung.vtt", Caption { size: 50.0, bottom: 0.86, width: 0.9, spoken: film.spoken })
+    }
+}
+
+/// How many pixels in the upper and the lower half are red.
+priv fn red_halves(pixels: [u8]) -> (u32, u32) {
+    let (up, down) = (0u32, 0u32)
+    let step = pixels.len() / 40_000
+    for i in 0..40_000u64 {
+        let at = i * step
+        if pixels[at] > 200 && pixels[at + 1] < 60 && pixels[at + 2] < 60 { if i < 20_000 { up += 1 } else { down += 1 } }
+    }
+    (up, down)
+}
+
+test "the spoken word has its own color, also on the next line" {
+    provide { std.sys.Host } {
+        let voice = Voice.load()?
+        let book = Album.new()
+        book.scripts.push(Script { name: "sung.vtt", cues: read_cues("WEBVTT\n\n00:00.000 --> 00:02.000\nHHH <00:01.000>MMM\n")? })
+        let album = Shared.new(move book)
+        defer Shared.release(move album)
+        let film = Sung { spoken: .Some(hex(0xff0000)) }
+        let (up, down) = red_halves(render_frame(film, film.reel(), voice, album, 0, 1)?)
+        assert up > 300 && down == 0
+        let (up2, down2) = red_halves(render_frame(film, film.reel(), voice, album, 2, 1)?)
+        assert up2 == 0 && down2 > 300
+        // Without the color, nothing lights up.
+        let plain = Sung { spoken: .None }
+        assert red_halves(render_frame(plain, plain.reel(), voice, album, 0, 1)?) == (0, 0)
+    }
 }

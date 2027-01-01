@@ -371,6 +371,18 @@ Times count from the start of the film, also inside a `scene`. Long lines wrap a
 themselves. The letters are white with a black outline. Set their size, position and colors with
 `hemo.Caption`; give `back` a color for a box behind them.
 
+To light up each word while it is spoken, give `spoken` a color, as in
+`hemo.Caption { spoken: .Some(hemo.hex(0xffd23c)) }`, and put a time before each word in the file:
+
+```
+WEBVTT
+
+00:00.000 --> 00:02.000
+This <00:00.400>is <00:00.900>hemo
+```
+
+Many speech-to-text tools write such WebVTT files. Without word times, the subtitles stay in one color.
+
 ## Fonts
 
 hemo uses a system font (Segoe UI on Windows). Choose other TrueType files with `HEMO_FONT` and

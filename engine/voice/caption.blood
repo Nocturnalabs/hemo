@@ -3,7 +3,18 @@ namespace hemo
 
 /// Words shown from one moment to another, in seconds.
 @derive(Eq)
-pub struct Cue { pub from: f32, pub to: f32, pub words: str }
+pub struct Cue {
+    pub from: f32
+    pub to: f32
+    pub words: str
+    /// When each word is spoken, if the file tells.
+    pub marks: Vec<Mark> = []
+}
+
+/// From `at` seconds on, the words after the first `skip` letters are spoken. Spaces do not count, so
+/// this stays right however the lines wrap.
+@derive(Copy, Eq, Show)
+pub struct Mark { pub at: f32, pub skip: u32 }
 
 /// How subtitles look.
 @derive(Copy)
@@ -16,6 +27,8 @@ pub struct Caption {
     pub width: f32 = 0.8
     pub weight: Weight = Weight.Bold
     pub color: Color = Color { r: 1.0, g: 1.0, b: 1.0 }
+    /// The color of the word that is spoken right now, for files with a time for each word.
+    pub spoken: Option<Color> = .None
     /// How thick the line around the letters is, for a letter size of 1. 0 is no line.
     pub edge: f32 = 0.17
     pub edge_color: Color = Color { r: 0.04, g: 0.03, b: 0.05 }
@@ -43,7 +56,9 @@ priv fn read_time(s: str) -> Option<f32> {
 }
 
 /// Leaves out tags such as `<i>`, `</i>`, `<00:01.500>` and `{\an8}`. Any other `<` or `{` is text.
-priv fn untag(s: str) -> str {
+/// Also returns each word time with the text before it.
+priv fn untag(s: str) -> (str, Vec<(f32, str)>) {
+    let times: Vec<(f32, str)> = []
     let codes: Vec<u32> = []
     for ch in s.chars() {
         let code: u32 = ch
@@ -54,30 +69,41 @@ priv fn untag(s: str) -> str {
     while at < codes.len() {
         let next: u32 = if at + 1 < codes.len() { codes[at + 1] } else { 0 }
         let letter = (next >= 65 && next <= 90) || (next >= 97 && next <= 122)
-        let close: u32 = if codes[at] == 60 && (letter || next == 47 || is_word_time(codes, at + 1)) { 62 } else if codes[at] == 123 && next == 92 { 125 } else { 0 }
+        let close: u32 = if codes[at] == 60 && (letter || next == 47 || word_time(codes, at + 1) is .Some(_)) { 62 } else if codes[at] == 123 && next == 92 { 125 } else { 0 }
         let end = at
         if close > 0 {
             while end < codes.len() && codes[end] != close { end += 1 }
         }
         if close > 0 && end < codes.len() {
+            if codes[at] == 60 && word_time(codes, at + 1) is .Some(t) { times.push((t, out.clone())) }
             at = end + 1
         } else {
             std.text.push_scalar(mut out, codes[at])
             at += 1
         }
     }
-    out
+    (out, times)
 }
 
-/// Whether the time of one word, such as `00:01.500>`, starts at `at`.
-priv fn is_word_time(codes: [u32], at: u64) -> bool {
+/// The time of one word, such as `00:01.500>`, if it starts at `at`.
+priv fn word_time(codes: [u32], at: u64) -> Option<f32> {
     let inside = ""
     let end = at
     while end < codes.len() && codes[end] != 62 {
         std.text.push_scalar(mut inside, codes[end])
         end += 1
     }
-    end < codes.len() && read_time(inside) is .Some(_)
+    if end < codes.len() { read_time(inside) } else { .None }
+}
+
+/// Whether wrapping may drop this sign.
+priv fn is_gap(code: u32) -> bool { code <= 32 || code == 160 }
+
+/// How many letters `s` has, without spaces.
+priv fn solid(s: str) -> u32 {
+    let n = 0u32
+    for ch in s.chars() { if !is_gap(ch) { n += 1 } }
+    n
 }
 
 /// The signs that WebVTT has to write in another way.
@@ -104,11 +130,20 @@ pub fn read_cues(source: str) -> Vec<Cue> fails { BadCue } {
         let (.Some(from), .Some(to)) = (read_time(halves[0].trim()), read_time(end[0])) else { fail BadCue { line: at + 1 } }
         at += 1
         let words: Vec<str> = []
+        let marks: Vec<Mark> = []
+        let skip = 0u32
         while at < lines.len() && !lines[at].is_empty() {
-            words.push(if web { unescape(untag(lines[at])) } else { untag(lines[at]) })
+            let (plain, times) = untag(lines[at])
+            // The words before the first time are spoken from the start, but not whole lines without times:
+            // live subtitles repeat the line before there.
+            if times.len() > 0 && marks.len() == 0 { marks.push(Mark { at: from, skip }) }
+            for (t, before) in times { marks.push(Mark { at: t, skip: skip + solid(if web { unescape(before) } else { before.clone() }) }) }
+            let shown = if web { unescape(plain) } else { move plain }
+            skip += solid(shown)
+            words.push(move shown)
             at += 1
         }
-        if words.len() > 0 && to > from { cues.push(Cue { from, to, words: std.text.join(words, "\n") }) }
+        if words.len() > 0 && to > from { cues.push(Cue { from, to, words: std.text.join(words, "\n"), marks: move marks }) }
     }
     if cues.len() == 0 { fail BadCue { line: 0 } }
     cues
@@ -119,19 +154,65 @@ pub struct BadCue { pub line: u64 }
 
 /// The words on screen at `seconds`. Where cues overlap, the one that began last wins.
 pub fn cue_at(cues: [Cue], seconds: f32) -> Option<str> {
+    if find_cue(cues, seconds) is .Some(i) { .Some(cues[i].words.clone()) } else { .None }
+}
+
+priv fn find_cue(cues: [Cue], seconds: f32) -> Option<u64> {
     let best: Option<u64> = .None
     for i in 0..cues.len() {
         if seconds < cues[i].from || seconds >= cues[i].to { continue }
         let later = if best is .Some(b) { cues[i].from >= cues[b].from } else { true }
         if later { best = .Some(i) }
     }
-    if best is .Some(i) { .Some(cues[i].words.clone()) } else { .None }
+    best
 }
 
-/// The words of the script `name` at `seconds`, empty between cues, or `.None` without that script.
-priv fn Album.words_at(a: Album, name: str, seconds: f32) -> Option<str> {
-    for s in a.scripts { if s.name == name { return .Some(cue_at(s.cues, seconds) ?? "") } }
+/// Which letters of a cue are spoken at `seconds`: from the first number until just before the second,
+/// without counting spaces.
+pub fn Cue.spoken_at(cue: Cue, seconds: f32) -> (u32, u32) {
+    let (from, to) = (0u32, 0u32)
+    for i in 0..cue.marks.len() {
+        if seconds < cue.marks[i].at { break }
+        from = cue.marks[i].skip
+        to = if i + 1 < cue.marks.len() { cue.marks[i + 1].skip } else { solid(cue.words) }
+    }
+    (from, to)
+}
+
+/// The words of the script `name` at `seconds` and which letters are spoken. Empty between cues, or `.None`
+/// without that script.
+priv fn Album.words_at(a: Album, name: str, seconds: f32) -> Option<(str, (u32, u32))> {
+    for s in a.scripts {
+        if s.name != name { continue }
+        if find_cue(s.cues, seconds) is .Some(i) { return .Some((s.cues[i].words.clone(), s.cues[i].spoken_at(seconds))) }
+        return .Some(("", (0, 0)))
+    }
     .None
+}
+
+/// Draws one centered line of a subtitle. The letters from `lit.0` until before `lit.1` have the color `spoken`.
+priv fn Frame.caption_line(mut f: Frame, line: str, x: f32, y: f32, style: Type, look: Caption, spoken: Color, lit: (u32, u32)) {
+    let (letters, width) = f.voice.letters(line, style)
+    let mat = f.canvas.mat
+    let colors: Vec<Color> = []
+    let n = 0u32
+    for ch in line.chars() {
+        colors.push(if n >= lit.0 && n < lit.1 { spoken } else { look.color })
+        if !is_gap(ch) { n += 1 }
+    }
+    for pass in 0..3u32 {
+        if pass < 2 && look.edge <= 0.0 { continue }
+        for i in 0..letters.len() {
+            f.canvas.mat = mat.then(Mat { e: x - width / 2.0 + letters[i].x, f: y })
+            match pass {
+                0 => f.canvas.stroke(letters[i].path, style.size * look.edge * 2.0, .Solid(look.edge_color))
+                // A thin line in the letters' own color makes them fatter, so the edge does not eat them.
+                1 => f.canvas.stroke(letters[i].path, style.size * 0.035, .Solid(colors[i]))
+                _ => f.canvas.fill(letters[i].path, .Solid(colors[i]))
+            }
+        }
+    }
+    f.canvas.mat = mat
 }
 
 /// Shows the subtitles of `name`, which the film must list in `captions`. They follow the whole
@@ -139,7 +220,7 @@ priv fn Album.words_at(a: Album, name: str, seconds: f32) -> Option<str> {
 pub fn Frame.captions(mut f: Frame, name: str, look: Caption) {
     let seconds = f.clock / f.fps
     let found = f.album.with { a => a.words_at(name, seconds) }
-    let .Some(words) = move found else {
+    let .Some((words, lit)) = move found else {
         if f.lost.is_empty() { f.lost = name.clone() }
         return
     }
@@ -157,13 +238,11 @@ pub fn Frame.captions(mut f: Frame, name: str, look: Caption) {
     if look.back.a > 0.0 {
         f.canvas.fill(Path.rect(middle - wide / 2.0 - size * 0.55, top, wide + size * 1.1, tall, size * 0.35), .Solid(look.back))
     }
+    let done = 0u32
     for i in 0..lines.len() {
         let y = top + size * 1.17 + i.to_f32() * step
-        if look.edge > 0.0 {
-            f.text_edge(lines[i], middle, y, style, size * look.edge * 2.0, .Solid(look.edge_color))
-            // A thin line in the letters' own color makes them fatter, so the edge does not eat them.
-            f.text_edge(lines[i], middle, y, style, size * 0.035, .Solid(look.color))
-        }
-        f.text(lines[i], middle, y, style, .Solid(look.color))
+        let here = (if lit.0 > done { lit.0 - done } else { 0 }, if lit.1 > done { lit.1 - done } else { 0 })
+        f.caption_line(lines[i], middle, y, style, look, look.spoken ?? look.color, here)
+        done += solid(lines[i])
     }
 }

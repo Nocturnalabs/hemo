@@ -50,7 +50,7 @@ them all without an `if`, so none goes missing from the timeline.
 - `f.text_block(words, x, y, width, type, paint)` wraps text at `width` and returns the number of
   lines. Set the line spacing with `leading` in `hemo.Type`.
 - `f.captions(file, look)` shows SRT or WebVTT subtitles in time with the film. `hemo.Caption` has
-  `size`, `bottom`, `width`, `weight`, `color` and `back`.
+  `size`, `bottom`, `width`, `weight`, `color`, `back`, and `spoken` for the color of the word being said.
 - `f.text_each(words, x, y, type, paint) { i => Pose { ... } }` moves every letter.
 
 ## The one rule
