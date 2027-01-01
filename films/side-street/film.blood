@@ -1,0 +1,84 @@
+/// Side Street: a camera circles a street of brick, wood and stone while a car drives through it.
+namespace side_street
+
+priv const SUN: f32 = -48.0
+
+@derive(Copy)
+pub struct SideStreet {}
+
+impl hemo.Film for SideStreet {
+    fn reel(film: SideStreet) -> hemo.Reel { hemo.Reel { w: 1280, h: 720, fps: 30, frames: 420 } }
+
+    fn draw(film: SideStreet, mut f: hemo.Frame) {
+        let t = f.seconds()
+        let around = hemo.ease(t, 0.6, 12.6, 0.0, 1.0, motion.Ease.Smoothstep)
+        let close = std.f32.sin(around * 3.1415927)
+        let tall = std.f32.max(7.0, 8.4 * f.h / f.w)
+        let view = hemo.View { at: hemo.spot(0.0, 2.1, 0.0), yaw: 24.0 + 360.0 * around, pitch: 7.0 + 4.0 * close, away: 15.0, tall, sun: SUN }
+        sky(mut f, view)
+        f.field(view, .Grass, hemo.hex(0x6fae5c))
+        // A road, its curbs, and a square of stones.
+        f.floor(view, strip(1.95, 16.0), .Plain, hemo.hex(0xcfc8c4))
+        f.floor(view, strip(1.7, 16.0), .Dirt, hemo.hex(0x8d8794))
+        for i in 0..14u32 {
+            let x = (i.to_f32() - 6.5) * 1.7
+            f.sheet(view, [hemo.spot(x, 0.0, 1.55), hemo.spot(x + 0.8, 0.0, 1.55), hemo.spot(x + 0.8, 0.0, 1.69), hemo.spot(x, 0.0, 1.69)], .Solid(hemo.hex(0xf6efdc)))
+        }
+        f.floor(view, [hemo.spot(-5.0, 0.0, -0.3), hemo.spot(5.0, 0.0, -0.3), hemo.spot(5.0, 0.0, -1.5), hemo.spot(-5.0, 0.0, -1.5)], .Stone, hemo.hex(0xc9b79d))
+        f.world(view, street(t))
+    }
+}
+
+/// The corners of a road along `x`, `half` wide to each side of its middle.
+priv fn strip(half: f32, long: f32) -> Vec<hemo.Spot> { [hemo.spot(-long, 0.0, 1.62 + half), hemo.spot(long, 0.0, 1.62 + half), hemo.spot(long, 0.0, 1.62 - half), hemo.spot(-long, 0.0, 1.62 - half)] }
+
+priv fn street(t: f32) -> Vec<hemo.Thing> {
+    let all: Vec<hemo.Thing> = [
+        hemo.Thing.house(hemo.spot(-2.9, 0.0, -3.3), 3.3, 3.9, 2.8, 0.0, hemo.hex(0xc8694f), hemo.hex(0x4d6a8c)).of(.Brick)
+        hemo.Thing.house(hemo.spot(1.0, 0.0, -3.4), 2.9, 3.4, 2.6, 0.0, hemo.hex(0xe3b873), hemo.hex(0xa8483f)).of(.Planks)
+        // A round tower of stone with a pointed roof.
+        hemo.Thing.post(hemo.spot(4.1, 0.0, -3.2), 1.0, 0.9, 3.5, hemo.hex(0xb3adb8)).of(.Stone)
+        hemo.Thing.post(hemo.spot(4.1, 3.5, -3.2), 1.25, 0.0, 1.7, hemo.hex(0x6b5aa0)).of(.Tiles)
+        hemo.Thing.cliff(hemo.spot(-6.6, 0.0, 5.4), 4.4, 2.6, 3.4, 20.0, hemo.hex(0xbdb39c), hemo.hex(0x6fae5c))
+        hemo.Thing.cliff(hemo.spot(-3.6, 0.0, 6.6), 2.6, 1.3, 2.2, 70.0, hemo.hex(0xbdb39c), hemo.hex(0x6fae5c))
+        // A low wall and two crates.
+        hemo.Thing.block(hemo.spot(3.6, 0.0, 4.5), 3.4, 0.7, 0.34, 0.0, hemo.hex(0xb9b2bd)).of(.Stone)
+        hemo.Thing.block(hemo.spot(5.6, 0.0, -0.95), 0.7, 0.7, 0.7, 18.0, hemo.hex(0xc08a52)).of(.Planks)
+        hemo.Thing.block(hemo.spot(5.62, 0.7, -0.97), 0.5, 0.5, 0.5, 40.0, hemo.hex(0xd09c60)).of(.Planks)
+    ]
+    for (x, z, h, leaf) in [(-6.3f32, -2.6f32, 3.6f32, 0x4f9a52u32), (6.9, -4.4, 4.2, 0x3f8a55), (9.2, -1.6, 3.2, 0xdb9440), (6.8, 6.2, 3.0, 0x4f9a52), (-0.9, -7.0, 2.8, 0x3f8a55)] { all.append_move(hemo.tree(hemo.spot(x, 0.0, z), h, hemo.hex(leaf))) }
+    // The red car comes from the left, waits for a moment, and drives on.
+    let x = hemo.ease(t, 0.0, 4.2, -15.0, -0.6, motion.Ease.CubicOut) + hemo.ease(t, 8.6, 13.0, 0.0, 17.0, motion.Ease.CubicIn)
+    all.push(hemo.Thing.car(hemo.spot(x, 0.0, 2.45), 1.35, 90.0, x, hemo.hex(0xe0483f)))
+    all.push(hemo.Thing.car(hemo.spot(3.3, 0.0, 0.55), 1.3, -90.0, 0.0, hemo.hex(0x3f9fa8)))
+    // The sheriff stops before the crates.
+    let walked = 0.75 * std.f32.min(t, 11.6)
+    all.push(hemo.Thing.person(hemo.spot(-4.6 + walked, 0.0, -0.9), 1.25, hemo.Actor.sheriff(), hemo.Act { turn: 90.0, walked, walking: if t < 11.6 { 1.0 } else { 0.0 } }))
+    all.push(hemo.Thing.person(hemo.spot(0.95, 0.0, -1.35), 1.25, hemo.Actor.chef(), hemo.Act { turn: 10.0, hands: hemo.Hands.wave(t), face: hemo.Face.happy() }))
+    all.push(hemo.Thing.person(hemo.spot(2.9, 0.0, 5.1), 1.25, hemo.Actor.builder(), hemo.Act { turn: 190.0, hands: hemo.Hands.hips(), face: hemo.Face.smug() }))
+    all.push(hemo.Thing.person(hemo.spot(-6.4, 2.6, 5.4), 1.25, hemo.Actor.king(), hemo.Act { turn: 140.0, hands: hemo.Hands.shrug(), face: hemo.Face.happy() }))
+    all
+}
+
+priv fn sky(mut f: hemo.Frame, v: hemo.View) {
+    let line = f.horizon(v)
+    f.canvas.fill(hemo.Path.rect(0.0, 0.0, f.w, f.h, 0.0), .Linear { from: hemo.pt(0.0, 0.0), to: hemo.pt(0.0, line), a: hemo.hex(0x5fb0de), b: hemo.hex(0xe9f1dc) })
+    let degree = f.h / v.tall * v.away * 0.01745
+    for i in 0..9u32 {
+        let .Some(x) = f.toward(v, i.to_f32() * 40.0 + f.seconds()) else { continue }
+        let y = line - (4.0 + 6.0 * hemo.random(i + 11)) * degree
+        for k in 0..4u32 { f.canvas.fill(hemo.Path.circle(x + (k.to_f32() - 1.5) * 1.3 * degree, y, (0.8 + 0.7 * hemo.random(i * 9 + k)) * degree), .Solid(hemo.hex(0xfffdf6))) }
+    }
+    for (high, color, turn) in [(4.2f32, 0xa4c9bdu32, 0.0f32), (2.4, 0x7fb58c, 60.0)] {
+        let p = hemo.Path.new()
+        p.move_to(0.0, line + 4.0)
+        for i in 0..61u32 {
+            let x = f.w * i.to_f32() / 60.0
+            let a = (f.bearing(v, x) + turn) * 0.0174533
+            p.line_to(x, line - high * degree * (0.55 + 0.25 * std.f32.sin(a * 6.0) + 0.2 * std.f32.sin(a * 13.0)))
+        }
+        p.line_to(f.w, line + 4.0)
+        p.close()
+        f.canvas.fill(p, .Solid(hemo.hex(color)))
+    }
+}

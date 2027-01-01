@@ -10,11 +10,17 @@ pub enum Form {
     Block { color: Color, w: f32, d: f32, turn: f32 }
     /// A round post or cone: as wide as `bottom` and `top`, measured from the middle.
     Post { color: Color, bottom: f32, top: f32 }
+    House { wall: Color, roof: Color, w: f32, d: f32, turn: f32 }
+    Car { color: Color, turn: f32, rolled: f32 }
+    Cliff { rock: Color, top: Color, w: f32, d: f32, turn: f32 }
 }
 
 /// One thing in a world. `at` is the middle of its bottom, or of a whole ball.
 @derive(Copy)
-pub struct Thing { pub at: Spot, pub size: f32, pub form: Form }
+pub struct Thing { pub at: Spot, pub size: f32, pub form: Form, pub stuff: Stuff = Stuff.Plain }
+
+/// The same thing made of something else: `hemo.Thing.block(...).of(.Brick)`.
+pub fn Thing.of(t: Thing, stuff: Stuff) -> Thing { Thing { stuff, ..t } }
 
 /// Someone `height` tall who stands at `at`.
 pub fn Thing.person(at: Spot, height: f32, who: Actor, act: Act) -> Thing { Thing { at, size: height, form: .Person { who, act } } }
@@ -29,33 +35,132 @@ priv const NIGHT: Color = Color { r: 0.09, g: 0.07, b: 0.13 }
 /// Draws `things` with their shadows, seen through `v`.
 pub fn Frame.world(mut f: Frame, v: View, things: [Thing]) {
     for t in things { cast(mut f, v, t) }
-    let order: Vec<(i64, u64)> = []
-    for i in 0..things.len() {
-        let t = things[i]
-        // Compare middles, so that a ball on a post is not hidden by it.
-        let middle = if t.form is .Ball { .. } { t.at } else { spot(t.at.x, t.at.y + t.size / 2.0, t.at.z) }
-        order.push(((turned(v, middle).z * 10000.0).to_i64(), i))
-    }
-    order.sort()
-    for (_, i) in order {
+    for i in far_to_near(v, things) {
         let t = things[i]
         match t.form {
             .Person { who, act } => person(mut f, v, t, who, act)
             .Ball { color } => ball(mut f, v, t, color)
             .Block { color, w, d, turn } => block(mut f, v, t, color, w, d, turn)
             .Post { color, bottom, top } => post(mut f, v, t, color, bottom, top)
+            .House { wall, roof, w, d, turn } => house(mut f, v, t, wall, roof, w, d, turn)
+            .Car { color, turn, rolled } => car(mut f, v, t, color, turn, rolled)
+            .Cliff { rock, top, w, d, turn } => cliff(mut f, v, t, rock, top, w, d, turn)
         }
     }
+}
+
+/// The room that a thing takes up: some corners, and how far it reaches around them.
+priv struct Room { corners: Vec<Spot>, r: f32, walls: Vec<(Spot, Spot)> }
+
+/// The box of a thing with corners: how wide, deep and turned it is.
+priv fn box_of(t: Thing) -> Option<(f32, f32, f32)> {
+    match t.form {
+        .Block { w, d, turn, .. } => .Some((w, d, turn))
+        .House { w, d, turn, .. } => .Some((w, d, turn))
+        .Cliff { w, d, turn, .. } => .Some((w, d, turn))
+        .Car { turn, .. } => .Some((t.size, t.size * 2.27, turn))
+        _ => .None
+    }
+}
+
+priv fn room_of(t: Thing) -> Room {
+    let up = spot(t.at.x, t.at.y + t.size, t.at.z)
+    let corners: Vec<Spot> = []
+    let walls: Vec<(Spot, Spot)> = []
+    if box_of(t) is .Some((w, d, turn)) {
+        for (a, b) in [(-0.5f32, 0.5f32), (0.5, 0.5), (0.5, -0.5), (-0.5, -0.5)] { for y in [0.0f32, t.size] { corners.push(beside(t.at, wheel(turn), a * w, y, b * d)) } }
+        for k in 0..4u32 {
+            let side = wall_of(t.at, turn, w, d, k)
+            walls.push((side.on.from, side.n))
+        }
+        walls.push((up, spot(0.0, 1.0, 0.0)))
+        walls.push((t.at, spot(0.0, -1.0, 0.0)))
+        return Room { corners, r: 0.0, walls }
+    }
+    match t.form {
+        .Ball { .. } => Room { corners: [t.at], r: t.size, walls }
+        .Post { bottom, top, .. } => Room { corners: [t.at, up], r: std.f32.max(bottom, top) * 0.8, walls }
+        _ => Room { corners: [t.at, up], r: t.size * 0.12, walls }
+    }
+}
+
+/// Whether `b` covers `a` because a wall of `a` lies between them. Nothing when no wall does.
+priv fn beyond(eye: Spot, a: Room, b: Room) -> Option<bool> {
+    for (at, n) in a.walls {
+        let low: f32 = 1000000.0
+        for p in b.corners { low = std.f32.min(low, (p.x - at.x) * n.x + (p.y - at.y) * n.y + (p.z - at.z) * n.z) }
+        if low - b.r >= -0.03 { return .Some(faces(eye, at, n)) }
+    }
+    .None
+}
+
+/// The order in which to draw things. Small ones go by their distance. Something with walls is before
+/// or behind another thing depending on which side of a wall that is, however big they are.
+priv fn far_to_near(v: View, things: [Thing]) -> Vec<u64> {
+    let eye = eye_of(v)
+    let rooms: Vec<Room> = []
+    let depth: Vec<f32> = []
+    for t in things {
+        rooms.push(room_of(t))
+        // Compare middles, so that a ball on a post is not hidden by it.
+        depth.push(turned(v, if t.form is .Ball { .. } { t.at } else { spot(t.at.x, t.at.y + t.size / 2.0, t.at.z) }).z)
+    }
+    // Only walls decide for sure. Distance then chooses among the things that are free to be drawn, or
+    // two people on both sides of a house could hold each other up.
+    // For each thing, those that are drawn after it, and how many of the others still have to be drawn first.
+    let covers: Vec<Vec<u64>> = []
+    let waits: Vec<u32> = []
+    for _ in things { covers.push([]); waits.push(0) }
+    for i in 0..things.len() { for k in i + 1..things.len() {
+        let over = if beyond(eye, rooms[i], rooms[k]) is .Some(yes) { yes } else if beyond(eye, rooms[k], rooms[i]) is .Some(yes) { !yes } else { continue }
+        if over { covers[i].push(k); waits[k] += 1 } else { covers[k].push(i); waits[i] += 1 }
+    } }
+    let out: Vec<u64> = []
+    let done: Vec<bool> = []
+    for _ in things { done.push(false) }
+    for _ in 0..things.len() {
+        // Things that cover each other in a ring have no right order; then the farthest goes first.
+        let best: Option<u64> = .None
+        for i in 0..things.len() {
+            if done[i] { continue }
+            let better = match best { .None => true, .Some(b) => (waits[i] > 0, depth[i]) < (waits[b] > 0, depth[b]) }
+            if better { best = .Some(i) }
+        }
+        let .Some(now) = best else { break }
+        done[now] = true
+        out.push(now)
+        for k in covers[now] { if waits[k] > 0 { waits[k] -= 1 } }
+    }
+    out
 }
 
 /// A shadow on the ground that points away from the sun.
 priv fn cast(mut f: Frame, v: View, t: Thing) {
     let (s, c) = wheel(v.sun)
+    if box_of(t) is .Some((w, d, turn)) {
+        // The shadow of something with corners has corners too.
+        let house = t.form is .House { .. }
+        let marks: Vec<Pt> = []
+        for (a, b, y) in [(-0.5f32, 0.5f32, 0.0f32), (0.5, 0.5, 0.0), (0.5, -0.5, 0.0), (-0.5, -0.5, 0.0), (-0.5, 0.5, 1.0), (0.5, 0.5, 1.0), (0.5, -0.5, 1.0), (-0.5, -0.5, 1.0)] {
+            // The ridge of a roof is over the middle, and cliffs and cars are narrower at the top.
+            let thin: f32 = if y > 0.5 && house { 0.0 } else if y > 0.5 && !(t.form is .Block { .. }) { 0.8 } else { 1.0 }
+            let p = beside(t.at, wheel(turn), a * w * (if house { 1.0 } else { thin }), y * t.size, b * d * thin)
+            marks.push(pt(p.x - s * p.y * 0.75, p.z - c * p.y * 0.75))
+            if house && y > 0.5 {
+                let eaves = beside(t.at, wheel(turn), a * w, t.size * 0.55, b * d * 1.1)
+                marks.push(pt(eaves.x - s * eaves.y * 0.75, eaves.z - c * eaves.y * 0.75))
+            }
+        }
+        let shape: Vec<Spot> = []
+        for p in wrap(marks) { shape.push(spot(p.x, 0.0, p.y)) }
+        f.sheet(v, shape, .Solid(NIGHT.fade(0.2)))
+        return
+    }
     let (from, to, r0, r1) = match t.form {
         .Person { .. } => (t.at.y, t.at.y + t.size * 0.85, t.size * 0.13, t.size * 0.17)
         .Ball { .. } => (std.f32.max(t.at.y - t.size, 0.0), t.at.y + t.size * 0.4, t.size * 0.9, t.size * 0.9)
-        .Block { w, d, .. } => (t.at.y, t.at.y + t.size, std.f32.min(w, d) * 0.5, std.f32.min(w, d) * 0.5)
         .Post { bottom, top, .. } => (t.at.y, t.at.y + t.size, bottom, std.f32.max(top, 0.01))
+        _ => return
     }
     let long: f32 = 0.75
     let points: Vec<Spot> = []
@@ -89,9 +194,44 @@ priv fn edge(mut f: Frame, path: Path, scale: f32) { f.canvas.stroke(path, std.f
 priv fn ball(mut f: Frame, v: View, t: Thing, color: Color) {
     let .Some(s) = f.see(v, t.at) else { return }
     let r = t.size * s.scale
+    if t.stuff is .Leaves { return leaves(mut f, v, t, color, s) }
     let shape = oval(s.x, s.y, r, r)
     f.canvas.fill(shape, round_paint(color, s.x, s.y, r, v.light()))
     edge(mut f, shape, s.scale)
+}
+
+/// A crown of leaves: bunches around the middle that turn with the world, and small leaves on them.
+priv fn leaves(mut f: Frame, v: View, t: Thing, color: Color, s: Seen) {
+    let r = t.size * s.scale
+    let seed = (std.f32.abs(t.at.x * 53.0 + t.at.z * 17.0)).to_i32() % 3000
+    let bunches: Vec<Path> = [oval(s.x, s.y, r * 0.8, r * 0.8)]
+    let small: Vec<Path> = [Path.new(), Path.new()]
+    for i in 0..60i32 {
+        // Points that are spread evenly over a ball.
+        let up = 1.0 - (i.to_f32() * 2.0 + 1.0) / 60.0
+        let (sn, cs) = std.f32.sin_cos(i.to_f32() * 2.39996 + seed.to_f32())
+        let side = std.f32.sqrt(1.0 - up * up)
+        if i % 4 == 0 {
+            let .Some(b) = f.see(v, spot(t.at.x + sn * side * t.size * 0.66, t.at.y + up * t.size * 0.62, t.at.z + cs * side * t.size * 0.66)) else { continue }
+            let big = t.size * b.scale * (0.34 + 0.1 * chance(seed, i, 1))
+            bunches.push(oval(b.x, b.y, big, big))
+        }
+        let p = spot(t.at.x + sn * side * t.size * 0.76, t.at.y + up * t.size * 0.76, t.at.z + cs * side * t.size * 0.76)
+        if turned(v, p).z < turned(v, t.at).z + t.size * 0.2 { continue }
+        let .Some(l) = f.see(v, p) else { continue }
+        let w = t.size * l.scale * (0.05 + 0.04 * chance(seed, i, 2))
+        // A short curved stroke, like a brush mark.
+        let tone: u64 = if chance(seed, i, 3) < 0.55 { 0 } else { 1 }
+        small[tone].move_to(l.x - w, l.y)
+        small[tone].quad_to(l.x, l.y + w * 1.3, l.x + w, l.y)
+        small[tone].quad_to(l.x, l.y + w * 0.5, l.x - w, l.y)
+        small[tone].close()
+    }
+    let line = std.f32.max(s.scale * 0.03, 1.5)
+    for p in bunches { f.canvas.stroke(p, line * 2.0, .Solid(NIGHT)) }
+    for p in bunches { f.canvas.fill(p, round_paint(color, s.x, s.y, r, v.light())) }
+    f.canvas.fill(small[0], .Solid(shade(color, 0.6).fade(0.8)))
+    f.canvas.fill(small[1], .Solid(shine(color, 0.5).fade(0.8)))
 }
 
 priv fn post(mut f: Frame, v: View, t: Thing, color: Color, bottom: f32, top: f32) {
@@ -107,6 +247,10 @@ priv fn post(mut f: Frame, v: View, t: Thing, color: Color, bottom: f32, top: f3
     // Dark where the curve turns away from the sun.
     let dim = 0.3 * clamp01(0.5 - front * 0.5)
     f.canvas.fill(shape, .Linear { from: pt(bright, 0.0), to: pt(bright - (if side < 0.0 { -1.0 } else { 1.0 }) * r * 1.9, 0.0), a: shade(shine(color, 0.1), dim), b: shade(color, 0.4) })
+    if bottom > 0.02 {
+        let around = 6.2831855 * bottom
+        weave(mut f, v, Surface { from: t.at, right: spot(1.0, 0.0, 0.0), up: spot(0.0, 1.0, 0.0), r: bottom, to: top, high: t.size }, [pt(0.0, 0.0), pt(around, 0.0), pt(around, t.size), pt(0.0, t.size)], t.stuff)
+    }
     edge(mut f, shape, a.scale)
     if tip > 0.02 && top > 0.01 {
         let lid = hull([high])
@@ -116,33 +260,26 @@ priv fn post(mut f: Frame, v: View, t: Thing, color: Color, bottom: f32, top: f3
 }
 
 priv fn block(mut f: Frame, v: View, t: Thing, color: Color, w: f32, d: f32, turn: f32) {
-    let (s, c) = wheel(turn)
     let (ls, lc) = wheel(v.sun)
-    let corners: Vec<Spot> = []
-    for (a, b) in [(-0.5f32, 0.5f32), (0.5, 0.5), (0.5, -0.5), (-0.5, -0.5)] {
-        corners.push(spot(t.at.x + a * w * c + b * d * s, t.at.y, t.at.z - a * w * s + b * d * c))
-    }
-    let (es, ec) = wheel(v.yaw)
-    let (ps, pc) = wheel(v.pitch)
-    let eye = spot(v.at.x + es * pc * v.away, v.at.y + ps * v.away, v.at.z + ec * pc * v.away)
-    for i in 0..4u64 {
-        let a = corners[i]
-        let b = corners[(i + 1) % 4]
-        // The way a side faces: front, right, back, left.
-        let n = match i { 0 => (s, c), 1 => (c, -s), 2 => (-s, -c), _ => (-c, s) }
-        if (eye.x - a.x) * n.0 + (eye.z - a.z) * n.1 <= 0.0 { continue }
-        let lit = n.0 * ls + n.1 * lc
-        face(mut f, v, [a, b, spot(b.x, t.at.y + t.size, b.z), spot(a.x, t.at.y + t.size, a.z)], shade(color, 0.3 - 0.28 * lit))
+    let eye = eye_of(v)
+    for k in 0..4u32 {
+        let side = wall_of(t.at, turn, w, d, k)
+        if !faces(eye, side.on.from, side.n) { continue }
+        let light = side.n.x * ls + side.n.z * lc
+        panel(mut f, v, side.on, quad(0.0, 0.0, side.wide, t.size), shade(color, 0.3 - 0.28 * light), t.stuff)
     }
     if eye.y > t.at.y + t.size {
-        let lid: Vec<Spot> = []
-        for p in corners { lid.push(spot(p.x, t.at.y + t.size, p.z)) }
-        face(mut f, v, lid, shine(color, 0.18))
+        let way = wheel(turn)
+        let lid = Surface { from: beside(t.at, way, -w / 2.0, t.size, d / 2.0), right: spot(way.1, 0.0, -way.0), up: spot(-way.0, 0.0, -way.1) }
+        // Bricks and tiles are only seen from the side.
+        panel(mut f, v, lid, quad(0.0, 0.0, w, d), shine(color, 0.18), if t.stuff is .Planks || t.stuff is .Stone { t.stuff } else { .Plain })
     }
 }
 
-priv fn face(mut f: Frame, v: View, points: [Spot], color: Color) {
-    f.sheet(v, points, .Solid(color))
+/// The outline of a flat shape in the world.
+priv fn outline(mut f: Frame, v: View, points: [Spot]) { outline_wide(mut f, v, points, 1.0) }
+
+priv fn outline_wide(mut f: Frame, v: View, points: [Spot], more: f32) {
     let line = Path.new()
     let scale: f32 = 0.0
     for i in 0..points.len() + 1 {
@@ -150,5 +287,5 @@ priv fn face(mut f: Frame, v: View, points: [Spot], color: Color) {
         if i == 0 { line.move_to(s.x, s.y) } else { line.line_to(s.x, s.y) }
         scale = std.f32.max(scale, s.scale)
     }
-    edge(mut f, line, scale)
+    f.canvas.stroke(line, std.f32.max(scale * 0.03, 1.5) * more, .Solid(NIGHT))
 }

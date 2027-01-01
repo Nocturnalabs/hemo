@@ -61,7 +61,7 @@ f.canvas.clear(hemo.hex(0x0b0710))        // fills the space around the stage
 f.stage(1280.0, 720.0) { mut s => slides(mut s) }
 ```
 
-Among the example films, only Small Talk and Dress Up adapt so far.
+Among the example films, only Small Talk, Dress Up and Side Street adapt so far.
 
 ## Many videos from one film
 
@@ -275,11 +275,14 @@ f.world(v, [
 - **Space:** `x` goes right, `y` up and `z` toward the camera at `yaw` 0. Think in meters.
 - **Camera:** it looks at `at` from `away` meters, tilted down by `pitch`, and shows `tall` meters from top to bottom. For several aspect ratios, make `tall` bigger when the picture is narrow.
 - **Things:** `person`, `ball`, `block` and `post`, which is also a cone when its top is 0. Near ones cover far ones, and all cast a shadow away from `sun`. In `Act`, `turn` is now a direction in the world, and `walked` and `jump` are in meters.
-- **Ground and sky:** `f.sheet` lays flat shapes on the ground. `f.horizon`, `f.toward` and `f.bearing` place the sky and the hills, so that they pass by as the camera turns.
+- **Bigger things:** `house`, `car` and `cliff`, whose sizes are in meters too. `hemo.tree(at, height, color)` returns a trunk and its leaves, so add it with `things.append_move(...)`. Give a car the meters it has driven as `rolled`, and its wheels turn.
+- **Materials:** `hemo.Thing.block(...).of(.Brick)` makes a thing of `.Brick`, `.Stone`, `.Planks`, `.Tiles` or `.Bark`, and `.Leaves` turns a ball into the crown of a tree.
+- **Ground and sky:** `f.field(v, .Grass, color)` covers the ground up to the horizon. `f.floor` lays a path of `.Stone`, `.Planks` or `.Dirt`, and `f.sheet` lays plain flat shapes. `f.horizon`, `f.toward` and `f.bearing` place the sky and the hills, so that they pass by as the camera turns.
 
 It is a drawing with depth, not a full 3D engine: things are sorted as a whole, so they must not stick
-into each other, and there are no textures or 3D models. Small Talk shows all of this:
-[its code](../films/small-talk/film.blood).
+into each other, and there are no 3D models or photo textures. Keep the camera outside of things, too.
+[Side Street](../films/side-street/film.blood) and [Small Talk](../films/small-talk/film.blood) show all
+of this.
 
 ## Subtitles
 

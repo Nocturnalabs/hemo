@@ -132,6 +132,11 @@ f.world(v, [hemo.Thing.person(at, 1.7, who, act), hemo.Thing.ball(at, r, color),
             hemo.Thing.block(at, w, h, d, turn, color), hemo.Thing.post(at, bottom, top, h, color)])
 ```
 
+More things: `hemo.Thing.house(at, w, h, d, turn, wall, roof)`, `hemo.Thing.car(at, h, turn, rolled, color)`,
+`hemo.Thing.cliff(at, w, h, d, turn, rock, top)`, and `things.append_move(hemo.tree(at, h, color))`. Materials:
+`thing.of(.Brick)`, Stone, Planks, Tiles, Bark (posts), Leaves (balls). Ground: `f.field(v, .Grass, color)` up to
+the horizon, `f.floor(v, corners, .Stone, color)` for paths (no dents in the shape). `films/side-street` uses all.
+
 Meters; x right, y up, z toward the camera at yaw 0. Animate `yaw` to circle, and cut between views. Keep
 things farther out than `away`, or low, so the camera does not pass through them, and do not let them
 stick into each other. Place hills, clouds and the sun with `f.toward(v, direction)` or

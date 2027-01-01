@@ -9,11 +9,14 @@ What each version of hemo added, changed or fixed.
 - Stickmen with volume, with `f.actor`: they have big round heads and limbs of a single line, and they turn all the way around, walk without sliding, blink, pull faces, gesture and jump. Choose their hair and colors.
 - Costumes that turn with the body: seven outfits, eight hats, glasses, beards and capes, and eight ready-made characters such as `hemo.Actor.chef()` and `hemo.Actor.king()`.
 - A 2.5D world, with `f.world` and `hemo.View`: a camera that circles people, trees and blocks through 360 degrees, with sunlight and shadows, and without a GPU.
+- Materials that follow the surface they lie on: brick, stone, planks, tiles, bark, leaves, grass and dirt, with `.of(...)`, `f.floor` and `f.field`.
+- Houses, cars with turning wheels, cliffs and trees for the 2.5D world.
 - Outlined text, with `f.text_edge`.
 - Mouths that follow a recording in any language, with `f.say`.
 - Several aspect ratios from one film: `--ratio 9:16,1:1,16:9` exports them all, and the studio has a menu to switch between them.
 - Layouts that adapt: `f.shape()` tells wide, square and tall pictures apart, and `f.stage` fits a fixed layout into any of them.
 - Example film Small Talk, in which two characters find out that they can speak while the camera walks around them.
+- Example film Side Street, in which a camera circles a street of houses, a tower, cars and cliffs.
 - Example film Dress Up, in which a stickman spins through eight costumes.
 
 ### Changed

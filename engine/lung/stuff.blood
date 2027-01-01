@@ -1,0 +1,237 @@
+/// Lung: what things are made of. Bricks, boards and blades of grass are small shapes that lie on a
+/// surface of the world, so they shrink with distance and turn with the camera.
+namespace hemo
+
+/// A material. `Thing.of` gives one to a thing, and `Frame.field` and `Frame.floor` to the ground.
+@derive(Copy, Eq)
+pub enum Stuff { Plain, Brick, Stone, Planks, Tiles, Bark, Leaves, Grass, Dirt }
+
+/// A surface in the world, measured in lengths to the right and up. With a radius it is rolled up
+/// into a post, and `to` is the radius at its upper end, `high` above the lower one.
+@derive(Copy)
+priv struct Surface { from: Spot, right: Spot, up: Spot, r: f32 = 0.0, to: f32 = 0.0, high: f32 = 1.0 }
+
+priv fn on_surface(s: Surface, p: Pt) -> Spot {
+    if s.r > 0.0 {
+        let (sn, cs) = std.f32.sin_cos(p.x / s.r)
+        let r = lerp(s.r, s.to, clamp01(p.y / s.high))
+        return spot(s.from.x + sn * r, s.from.y + p.y, s.from.z + cs * r)
+    }
+    spot(s.from.x + s.right.x * p.x + s.up.x * p.y, s.from.y + s.right.y * p.x + s.up.y * p.y, s.from.z + s.right.z * p.x + s.up.z * p.y)
+}
+
+/// Where the camera is.
+priv fn eye_of(v: View) -> Spot {
+    let (es, ec) = wheel(v.yaw)
+    let (ps, pc) = wheel(v.pitch)
+    spot(v.at.x + es * pc * v.away, v.at.y + ps * v.away, v.at.z + ec * pc * v.away)
+}
+
+/// A small shape of a material. Tone 0 is darker than the rest, 1 the same and 2 brighter.
+priv struct Bit { corners: Vec<Pt>, tone: u64 }
+
+/// The same number from 0 to 1 for the same place.
+priv fn chance(i: i32, j: i32, k: u32) -> f32 { random((((i + 4096) * 8191 + j + 4096).to_u32() % 60000000) * 31 + k) }
+
+priv fn tone_of(x: f32) -> u64 { if x < 0.3 { 0 } else if x < 0.72 { 1 } else { 2 } }
+
+/// How big the bits are, across and up.
+priv fn bit_size(stuff: Stuff) -> Pt {
+    match stuff {
+        .Brick => pt(0.44, 0.21)
+        .Stone => pt(0.42, 0.34)
+        .Planks => pt(1.7, 0.2)
+        .Tiles => pt(0.34, 0.27)
+        .Bark => pt(0.11, 0.42)
+        .Grass => pt(0.42, 0.42)
+        .Dirt => pt(0.5, 0.5)
+        .Plain | .Leaves => pt(1.0, 1.0)
+    }
+}
+
+/// The bits of one cell of the pattern.
+priv fn bits_at(stuff: Stuff, i: i32, j: i32, mut out: Vec<Bit>) {
+    let size = bit_size(stuff)
+    let odd: f32 = if j % 2 == 0 { 0.0 } else { 0.5 }
+    let x = (i.to_f32() + odd) * size.x
+    let y = j.to_f32() * size.y
+    let dice = chance(i, j, 0)
+    let tone = tone_of(dice)
+    match stuff {
+        .Brick | .Planks => {
+            let gap: f32 = 0.012
+            out.push(Bit { corners: [pt(x + gap, y + gap), pt(x + size.x - gap, y + gap), pt(x + size.x - gap, y + size.y - gap), pt(x + gap, y + size.y - gap)], tone })
+        }
+        .Stone => {
+            let p: Vec<Pt> = []
+            for k in 0..9u32 {
+                let (s, c) = std.f32.sin_cos(k.to_f32() * 0.69813)
+                let r = 0.43 + 0.07 * chance(i, j, k + 1)
+                // Nearly square stones leave small gaps.
+                let fat = r / std.f32.pow(std.f32.pow(std.f32.abs(s), 3.0) + std.f32.pow(std.f32.abs(c), 3.0), 0.3333)
+                p.push(pt(x + size.x * (0.5 + c * fat), y + size.y * (0.5 + s * fat)))
+            }
+            out.push(Bit { corners: p, tone })
+        }
+        .Tiles => {
+            let p: Vec<Pt> = [pt(x + size.x * 0.97, y + size.y), pt(x + size.x * 0.03, y + size.y)]
+            for k in 0..7u32 {
+                let (s, c) = std.f32.sin_cos(k.to_f32() * 0.5236)
+                p.push(pt(x + size.x * (0.5 - 0.47 * c), y + size.y * (0.45 - 0.45 * s)))
+            }
+            out.push(Bit { corners: p, tone })
+        }
+        .Bark => {
+            if dice < 0.35 { return }
+            let w = size.x * (0.1 + 0.16 * chance(i, j, 1))
+            let (cx, a) = (x + size.x * 0.5, y + size.y * 0.4 * chance(i, j, 2))
+            let b = a + size.y * (0.4 + 0.5 * chance(i, j, 3))
+            out.push(Bit { corners: [pt(cx, a), pt(cx + w, lerp(a, b, 0.4)), pt(cx, b), pt(cx - w, lerp(a, b, 0.6))], tone: 0 })
+        }
+        .Grass => {
+            if dice < 0.45 { return }
+            let (cx, cy) = (x + size.x * chance(i, j, 1), y + size.y * chance(i, j, 2))
+            for k in 0..3u32 {
+                // Blades are upright, so their second number is a height: see `Frame.field`.
+                let lean = (k.to_f32() - 1.0) * 0.045
+                let high = 0.09 + 0.09 * chance(i, j, k + 3)
+                out.push(Bit { corners: [pt(cx + lean - 0.016, cy), pt(cx + lean + 0.016, cy), pt(cx + lean * 2.4, cy + high)], tone: if dice < 0.8 { 0 } else { 2 } })
+            }
+        }
+        .Dirt => {
+            for k in 0..3u32 {
+                let (cx, cy) = (x + size.x * chance(i, j, k * 3 + 1), y + size.y * chance(i, j, k * 3 + 2))
+                let r = 0.012 + 0.035 * chance(i, j, k * 3 + 3) * chance(i, j, k + 20)
+                let p: Vec<Pt> = []
+                for n in 0..7u32 {
+                    let (s, c) = std.f32.sin_cos(n.to_f32() * 0.8976)
+                    p.push(pt(cx + r * 1.3 * c, cy + r * s))
+                }
+                out.push(Bit { corners: p, tone: if k == 1 { 2 } else { 0 } })
+            }
+        }
+        .Plain | .Leaves => {}
+    }
+}
+
+/// What is left of a shape within another one, which must not have dents.
+priv fn cut_to(bit: [Pt], shape: [Pt]) -> Vec<Pt> {
+    let area: f32 = 0.0
+    for i in 0..shape.len() {
+        let (a, b) = (shape[i], shape[(i + 1) % shape.len()])
+        area += a.x * b.y - b.x * a.y
+    }
+    let sign: f32 = if area < 0.0 { -1.0 } else { 1.0 }
+    let now: Vec<Pt> = []
+    for p in bit { now.push(p) }
+    for i in 0..shape.len() {
+        let (a, b) = (shape[i], shape[(i + 1) % shape.len()])
+        let next: Vec<Pt> = []
+        for k in 0..now.len() {
+            let (p, q) = (now[k], now[(k + 1) % now.len()])
+            let dp = ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) * sign
+            let dq = ((b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x)) * sign
+            if dp >= 0.0 { next.push(p) }
+            if (dp >= 0.0) != (dq >= 0.0) { next.push(pt(lerp(p.x, q.x, dp / (dp - dq)), lerp(p.y, q.y, dp / (dp - dq)))) }
+        }
+        now = next
+    }
+    now
+}
+
+/// Draws the bits of a material over a surface that already has its color.
+priv fn weave(mut f: Frame, v: View, s: Surface, shape: [Pt], stuff: Stuff) {
+    if stuff is .Plain || stuff is .Leaves || shape.len() < 3 { return }
+    let (lo, hi) = (shape[0], shape[0])
+    for p in shape {
+        lo = pt(std.f32.min(lo.x, p.x), std.f32.min(lo.y, p.y))
+        hi = pt(std.f32.max(hi.x, p.x), std.f32.max(hi.y, p.y))
+    }
+    let .Some(middle) = f.see(v, on_surface(s, pt((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0))) else { return }
+    let size = bit_size(stuff)
+    // Far away, bits would only flicker.
+    let clear = clamp01((middle.scale * size.y - 3.0) / 6.0)
+    if clear <= 0.0 { return }
+    let eye = eye_of(v)
+    let tones: Vec<Path> = [Path.new(), Path.new(), Path.new()]
+    let lines = Path.new()
+    let outlined = stuff is .Brick || stuff is .Stone || stuff is .Planks || stuff is .Tiles
+    for j in std.f32.floor(lo.y / size.y).to_i32()..std.f32.ceil(hi.y / size.y).to_i32() {
+        for i in std.f32.floor(lo.x / size.x).to_i32() - 1..std.f32.ceil(hi.x / size.x).to_i32() + 1 {
+            let bits: Vec<Bit> = []
+            bits_at(stuff, i, j, mut bits)
+            for b in bits {
+                if s.r > 0.0 {
+                    let (sn, cs) = std.f32.sin_cos(b.corners[0].x / s.r)
+                    let (dx, dz) = (eye.x - s.from.x, eye.z - s.from.z)
+                    if sn * dx + cs * dz < 0.1 * std.f32.hypot(dx, dz) { continue }
+                }
+                let inside = cut_to(b.corners, shape)
+                if inside.len() < 3 { continue }
+                let corners: Vec<Spot> = []
+                for p in inside { corners.push(on_surface(s, p)) }
+                if outlined { lay(f, v, corners, mut lines) }
+                if b.tone != 1 { lay(f, v, corners, mut tones[b.tone]) }
+            }
+        }
+    }
+    f.canvas.fill(tones[0], .Solid(NIGHT.fade((if outlined { 0.13 } else { 0.3 }) * clear)))
+    f.canvas.fill(tones[2], .Solid(hex(0xfff6dc).fade(0.17 * clear)))
+    if outlined { f.canvas.stroke(lines, std.f32.max(middle.scale * 0.012, 0.8), .Solid(NIGHT.fade(0.42 * clear))) }
+}
+
+/// Fills a flat shape on the ground with a material, such as a path of `.Stone`. Like a `sheet`, but
+/// the shape must not have dents.
+pub fn Frame.floor(mut f: Frame, v: View, points: [Spot], stuff: Stuff, color: Color) {
+    if points.len() < 3 { return }
+    f.sheet(v, points, .Solid(color))
+    let shape: Vec<Pt> = []
+    for p in points { shape.push(pt(p.x, -p.z)) }
+    weave(mut f, v, Surface { from: spot(0.0, points[0].y, 0.0), right: spot(1.0, 0.0, 0.0), up: spot(0.0, 0.0, -1.0) }, shape, stuff)
+}
+
+/// Covers the ground up to the horizon, with blades of `.Grass`, for example.
+pub fn Frame.field(mut f: Frame, v: View, stuff: Stuff, color: Color) {
+    let line = f.horizon(v)
+    f.canvas.fill(Path.rect(0.0, line, f.w, std.f32.max(f.h - line, 0.0) + 2.0, 0.0), .Linear { from: pt(0.0, line), to: pt(0.0, f.h), a: shine(color, 0.16), b: shade(color, 0.16) })
+    let eye = eye_of(v)
+    let wide = v.away + 7.0
+    if !(stuff is .Grass) {
+        let all: [Pt] = [pt(v.at.x - wide, -v.at.z - wide), pt(v.at.x + wide, -v.at.z - wide), pt(v.at.x + wide, -v.at.z + wide), pt(v.at.x - wide, -v.at.z + wide)]
+        weave(mut f, v, Surface { from: spot(0.0, 0.0, 0.0), right: spot(1.0, 0.0, 0.0), up: spot(0.0, 0.0, -1.0) }, all, stuff)
+        return
+    }
+    // Large spots of darker and brighter grass.
+    for i in 0..44u32 {
+        let (s, c) = std.f32.sin_cos(i.to_f32() * 2.39996)
+        let far = 2.0 + 17.0 * random(i + 700)
+        f.sheet(v, disc(far * s, far * c, 0.4 + 1.1 * random(i + 800)), .Solid((if i % 3 == 0 { hex(0xfff6a0) } else { hex(0x0f3a38) }).fade(0.07)))
+    }
+    let size = bit_size(.Grass)
+    let blades: Vec<Path> = [Path.new(), Path.new()]
+    let right = wheel(v.yaw)
+    let (ci, cj) = (std.f32.floor(v.at.x / size.x).to_i32(), std.f32.floor(v.at.z / size.y).to_i32())
+    let reach = ((v.away + 16.0) / size.x).to_i32()
+    for j in cj - reach..cj + reach { for i in ci - reach..ci + reach {
+        let (x, z) = (i.to_f32() * size.x, j.to_f32() * size.y)
+        let .Some(there) = f.see(v, spot(x, 0.0, z)) else { continue }
+        if there.scale * 0.13 < 2.5 + 7.0 * chance(i, j, 9) || there.x < -60.0 || there.x > f.w + 60.0 || there.y > f.h + 90.0 { continue }
+        let bits: Vec<Bit> = []
+        bits_at(.Grass, i, j, mut bits)
+        for b in bits {
+            // The blades stand up and face the camera.
+            let root = b.corners[0]
+            let .Some(s) = f.see(v, spot(root.x, 0.0, z + chance(i, j, 2) * size.y)) else { continue }
+            let (base, tip) = (b.corners[1], b.corners[2])
+            let low = s.y
+            let k: u64 = if b.tone == 0 { 0 } else { 1 }
+            let w = (base.x - root.x) * s.scale
+            blades[k].move_to(s.x - w * 0.5, low)
+            blades[k].line_to(s.x + w * 0.5, low)
+            blades[k].line_to(s.x + (tip.x - root.x) * s.scale, low - (tip.y - root.y) * s.scale)
+            blades[k].close()
+        }
+    } }
+    f.canvas.fill(blades[0], .Solid(shade(color, 0.42)))
+    f.canvas.fill(blades[1], .Solid(shine(color, 0.42)))
+}

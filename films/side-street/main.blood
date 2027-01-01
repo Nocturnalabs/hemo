@@ -1,0 +1,6 @@
+namespace side_street
+
+/// `blood run side_street.main -- -o out/side-street.mp4`
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } { hemo.run(SideStreet {}) }
+}

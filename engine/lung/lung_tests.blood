@@ -65,3 +65,42 @@ test "near things cover far ones, also after half a turn" {
         assert back.2 > 90 && back.0 < 90
     }
 }
+
+/// Where thing `i` comes in the order of drawing.
+priv fn turn_of(order: Vec<u64>, i: u64) -> u64 {
+    for k in 0..order.len() { if order[k] == i { return k } }
+    1000
+}
+
+test "someone beside a long house is drawn on the right side of its walls" {
+    // Near the end of the front wall, the middle of the house is closer to the camera than they are.
+    let house = Thing.house(spot(0.0, 0.0, 0.0), 10.0, 4.0, 3.0, 0.0, hex(0xffffff), hex(0xff0000))
+    let front = Thing.person(spot(-4.5, 0.0, 1.9), 1.7, Actor {}, Act {})
+    let behind = Thing.person(spot(4.5, 0.0, -1.9), 1.7, Actor {}, Act {})
+    for yaw in [-60.0f32, -30.0, 0.0, 30.0, 60.0] {
+        let order = far_to_near(View { yaw, away: 14.0 }, [house, front, behind])
+        assert turn_of(order, 1) > turn_of(order, 0) && turn_of(order, 2) < turn_of(order, 0)
+        let round = far_to_near(View { yaw: yaw + 180.0, away: 14.0 }, [house, front, behind])
+        assert turn_of(round, 1) < turn_of(round, 0) && turn_of(round, 2) > turn_of(round, 0)
+    }
+}
+
+test "every thing is drawn exactly once" {
+    let all: Vec<Thing> = [Thing.cliff(spot(0.0, 0.0, 0.0), 3.0, 2.0, 3.0, 10.0, hex(0x888888), hex(0x00ff00)), Thing.car(spot(0.0, 0.0, 0.5), 1.4, 30.0, 0.0, hex(0xff0000))]
+    all.append_move(tree(spot(1.0, 0.0, 0.0), 3.0, hex(0x00ff00)))
+    let order = far_to_near(View {}, all)
+    assert order.len() == all.len()
+    for i in 0..all.len() { assert turn_of(order, i) < 1000 }
+}
+
+test "bricks are cut at the edge of a wall" {
+    let wall: [Pt] = [pt(0.0, 0.0), pt(1.0, 0.0), pt(1.0, 1.0), pt(0.0, 1.0)]
+    let half = cut_to([pt(0.5, 0.2), pt(1.5, 0.2), pt(1.5, 0.4), pt(0.5, 0.4)], wall)
+    assert half.len() == 4
+    for p in half { assert p.x <= 1.0001 && p.x >= 0.4999 }
+    assert cut_to([pt(2.0, 0.0), pt(3.0, 0.0), pt(3.0, 1.0)], wall).len() == 0
+}
+
+test "a band around points keeps only the outer ones" {
+    assert wrap([pt(0.0, 0.0), pt(2.0, 0.0), pt(1.0, 1.0), pt(2.0, 2.0), pt(0.0, 2.0), pt(1.0, 0.0)]).len() == 4
+}

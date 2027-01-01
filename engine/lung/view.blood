@@ -83,10 +83,16 @@ pub fn Frame.toward(f: Frame, v: View, direction: f32) -> Option<f32> {
 
 /// Fills a flat shape that lies in the world, such as a path or a pond on the ground.
 pub fn Frame.sheet(mut f: Frame, v: View, points: [Spot], paint: Paint) {
+    let out = Path.new()
+    lay(f, v, points, mut out)
+    f.canvas.fill(out, paint)
+}
+
+/// Adds the outline of a flat shape in the world to a path.
+priv fn lay(f: Frame, v: View, points: [Spot], mut out: Path) {
     let near = v.away - v.close()
     let flat: Vec<Spot> = []
     for p in points { flat.push(turned(v, p)) }
-    let out = Path.new()
     let first = true
     for i in 0..flat.len() {
         let a = flat[i]
@@ -103,9 +109,7 @@ pub fn Frame.sheet(mut f: Frame, v: View, points: [Spot], paint: Paint) {
             first = false
         }
     }
-    if first { return }
-    out.close()
-    f.canvas.fill(out, paint)
+    if !first { out.close() }
 }
 
 /// The corners of a round sheet on the ground.

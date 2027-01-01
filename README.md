@@ -31,7 +31,7 @@ Code goes in, blood flows, MP4 comes out.
 | [`heart`](engine/heart) | Keeps time: frames and scenes |
 | [`muscle`](engine/muscle) | Moves: easing and springs |
 | [`bone`](engine/bone) | Acts: stickmen that walk, pull faces and talk, seen from any side |
-| [`lung`](engine/lung) | Gives room: a 2.5D world and a camera that circles it |
+| [`lung`](engine/lung) | Gives room: a 2.5D world of houses, cars and trees, and a camera that circles it |
 | [`skin`](engine/skin) | Draws: shapes, color, photos and video clips |
 | [`voice`](engine/voice) | Speaks: text, subtitles and sound |
 | [`eye`](engine/eye) | Sees: a studio with a timeline |
@@ -88,6 +88,12 @@ Save it as `films/hello/main.blood`, then copy `package.blood` from `films/first
 </tr>
 <tr>
 <td colspan="2" align="center"><b>Small Talk</b>, two stickmen in a 2.5D park, whose mouths follow their voices while the camera walks all the way around them, framed for 9:16, 4:5, 1:1 and 16:9<br><a href="films/small-talk/film.blood">code</a> · <a href="docs/small-talk.mp4">MP4 with sound</a></td>
+</tr>
+<tr>
+<td colspan="2"><a href="docs/side-street.mp4"><img src="docs/side-street.webp" alt="Side Street: the camera circles a street with a brick house, a wooden house, a stone tower and cliffs, while stickmen walk and a red car drives through"></a></td>
+</tr>
+<tr>
+<td colspan="2" align="center"><b>Side Street</b>, a 2.5D world of brick, wood and stone, seen from all sides<br><a href="films/side-street/film.blood">code</a> · <a href="docs/side-street.mp4">MP4</a></td>
 </tr>
 <tr>
 <td colspan="2"><a href="docs/dress-up.mp4"><img src="docs/dress-up.webp" alt="Dress Up: a stickman spins and becomes a boss, a chef, a builder, a doctor, a police officer, a gentleman, a sheriff and a king, then the camera circles all eight"></a></td>

@@ -1,0 +1,348 @@
+/// Lung: bigger things that are made of several parts: houses, cars, cliffs and trees.
+namespace hemo
+
+/// A house `w` wide, `h` high up to the ridge and `d` deep, whose door faces `turn`.
+pub fn Thing.house(at: Spot, w: f32, h: f32, d: f32, turn: f32, wall: Color, roof: Color) -> Thing { Thing { at, size: h, form: .House { wall, roof, w, d, turn } } }
+/// A car `h` high that drives toward `turn`. Set `rolled` to how far it has driven, and its wheels turn.
+pub fn Thing.car(at: Spot, h: f32, turn: f32, rolled: f32, color: Color) -> Thing { Thing { at, size: h, form: .Car { color, turn, rolled } } }
+/// A cliff of bare rock with something growing on its top.
+pub fn Thing.cliff(at: Spot, w: f32, h: f32, d: f32, turn: f32, rock: Color, top: Color) -> Thing { Thing { at, size: h, form: .Cliff { rock, top, w, d, turn } } }
+
+/// The trunk and the leaves of a tree `h` high. Add them to the other things.
+pub fn tree(at: Spot, h: f32, leaves: Color) -> Vec<Thing> {
+    [
+        Thing.post(at, h * 0.06, h * 0.042, h * 0.62, hex(0x8a5a3c)).of(.Bark)
+        Thing.ball(spot(at.x, at.y + h * 0.72, at.z), h * 0.29, leaves).of(.Leaves)
+    ]
+}
+
+/// A place beside something that has turned: `x` to its left as it looks at us, `z` ahead of it.
+priv fn beside(at: Spot, way: (f32, f32), x: f32, y: f32, z: f32) -> Spot {
+    let (s, c) = way
+    spot(at.x + x * c + z * s, at.y + y, at.z - x * s + z * c)
+}
+
+/// Whether we see the front of something flat.
+priv fn faces(eye: Spot, at: Spot, n: Spot) -> bool { (eye.x - at.x) * n.x + (eye.y - at.y) * n.y + (eye.z - at.z) * n.z > 0.0 }
+
+/// A color in the light that falls on a side that looks toward `n`.
+priv fn lit(v: View, color: Color, n: Spot) -> Color {
+    let (s, c) = wheel(v.sun)
+    // The sun is rather high.
+    let light = (n.x * s + n.z * c) * 0.8 + n.y * 0.6
+    if light > 0.35 { shine(color, (light - 0.35) * 0.22) } else { shade(color, std.f32.min(0.3 - 0.3 * light, 0.4)) }
+}
+
+/// One wall of something with corners.
+@derive(Copy)
+priv struct Wall { on: Surface, n: Spot, wide: f32 }
+
+/// Side `k` of a box: 0 is its front, 1 its right, 2 its back and 3 its left.
+priv fn wall_of(at: Spot, turn: f32, w: f32, d: f32, k: u32) -> Wall {
+    let way = wheel(turn + k.to_f32() * 90.0)
+    let (wide, deep) = if k % 2 == 0 { (w, d) } else { (d, w) }
+    Wall { on: Surface { from: beside(at, way, -wide / 2.0, 0.0, deep / 2.0), right: spot(way.1, 0.0, -way.0), up: spot(0.0, 1.0, 0.0) }, n: spot(way.0, 0.0, way.1), wide }
+}
+
+/// A flat piece with an outline on a surface.
+priv fn panel(mut f: Frame, v: View, s: Surface, shape: [Pt], color: Color, stuff: Stuff) {
+    let corners: Vec<Spot> = []
+    for p in shape { corners.push(on_surface(s, p)) }
+    f.sheet(v, corners, .Solid(color))
+    weave(mut f, v, s, shape, stuff)
+    outline(mut f, v, corners)
+}
+
+priv fn quad(x: f32, y: f32, w: f32, h: f32) -> Vec<Pt> { [pt(x, y), pt(x + w, y), pt(x + w, y + h), pt(x, y + h)] }
+
+/// A window with its middle at `x`, which stands on `y`.
+priv fn window(mut f: Frame, v: View, wall: Wall, x: f32, y: f32, w: f32, h: f32) {
+    let frame = lit(v, hex(0xf7f0e2), wall.n)
+    panel(mut f, v, wall.on, quad(x - w / 2.0, y, w, h), frame, .Plain)
+    let glass = lit(v, hex(0x8fd0e8), wall.n)
+    let rim = w * 0.1
+    for i in 0..2u32 { for j in 0..2u32 {
+        let (gw, gh) = ((w - rim * 3.0) / 2.0, (h - rim * 3.0) / 2.0)
+        let (gx, gy) = (x - w / 2.0 + rim + i.to_f32() * (gw + rim), y + rim + j.to_f32() * (gh + rim))
+        let pane = quad(gx, gy, gw, gh)
+        let corners: Vec<Spot> = []
+        for p in pane { corners.push(on_surface(wall.on, p)) }
+        f.sheet(v, corners, .Solid(glass))
+        // The sky in the glass.
+        let glint: Vec<Spot> = []
+        for p in [pt(gx, gy + gh * 0.35), pt(gx + gw * 0.65, gy + gh), pt(gx + gw * 0.2, gy + gh), pt(gx, gy + gh * 0.75)] { glint.push(on_surface(wall.on, p)) }
+        f.sheet(v, glint, .Solid(hex(0xffffff).fade(0.45)))
+    } }
+    panel(mut f, v, wall.on, quad(x - w * 0.62, y - h * 0.1, w * 1.24, h * 0.1), frame, .Plain)
+}
+
+priv fn house(mut f: Frame, v: View, t: Thing, wall: Color, roof: Color, w: f32, d: f32, turn: f32) {
+    let eye = eye_of(v)
+    let eaves = t.size * 0.58
+    let over = std.f32.min(w, d) * 0.09
+    let rise = t.size - eaves
+    let half = d / 2.0
+    let long = std.f32.hypot(half, rise)
+    // The two slopes of the roof, from the eaves up to the ridge.
+    let slopes: Vec<(Wall, f32, bool)> = []
+    for k in [0u32, 2] {
+        let way = wheel(turn + k.to_f32() * 90.0)
+        let out = over / half
+        let from = beside(t.at, way, -w / 2.0 - over, eaves - rise * out, half + over)
+        let up = spot(-way.0 * half / long, rise / long, -way.1 * half / long)
+        let n = spot(way.0 * rise / long, half / long, way.1 * rise / long)
+        slopes.push((Wall { on: Surface { from, right: spot(way.1, 0.0, -way.0), up }, n, wide: w + over * 2.0 }, long * (1.0 + out), faces(eye, from, n)))
+    }
+    for (s, high, front) in slopes { if !front { panel(mut f, v, s.on, quad(0.0, 0.0, s.wide, high), shade(roof, 0.6), .Plain) } }
+    let chimney = Thing.block(beside(t.at, wheel(turn), w * 0.27, t.size - rise * 0.55, half * 0.4), w * 0.11, rise * 0.95, w * 0.11, turn, hex(0xb5614a)).of(.Brick)
+    let ahead = slopes[0].2
+    if !ahead { block(mut f, v, chimney, hex(0xb5614a), w * 0.11, w * 0.11, turn) }
+    for k in 0..4u32 {
+        let side = wall_of(t.at, turn, w, d, k)
+        if !faces(eye, side.on.from, side.n) { continue }
+        let shape: Vec<Pt> = if k % 2 == 0 { quad(0.0, 0.0, w, eaves) } else { [pt(0.0, 0.0), pt(d, 0.0), pt(d, eaves), pt(d / 2.0, t.size), pt(0.0, eaves)] }
+        panel(mut f, v, side.on, shape, lit(v, wall, side.n), t.stuff)
+        // A row of stones at the bottom.
+        panel(mut f, v, side.on, quad(0.0, 0.0, side.wide, eaves * 0.1), lit(v, hex(0x9a95a3), side.n), .Plain)
+        let tall = eaves * 0.36
+        if k == 0 {
+            let door = eaves * 0.74
+            panel(mut f, v, side.on, quad(w / 2.0 - door * 0.31, 0.0, door * 0.62, door * 1.05), lit(v, hex(0xf7f0e2), side.n), .Plain)
+            panel(mut f, v, side.on, quad(w / 2.0 - door * 0.25, 0.0, door * 0.5, door * 0.99), lit(v, roof.mix(hex(0x6b3f2a), 0.6), side.n), .Planks)
+            if f.see(v, on_surface(side.on, pt(w / 2.0 + door * 0.17, door * 0.5))) is .Some(s) { f.canvas.fill(oval(s.x, s.y, door * 0.035 * s.scale, door * 0.035 * s.scale), .Solid(gold())) }
+            for x in [0.19f32, 0.81] { window(mut f, v, side, w * x, eaves * 0.38, tall * 0.9, tall) }
+        } else if k == 2 {
+            for x in [0.25f32, 0.75] { window(mut f, v, side, w * x, eaves * 0.38, tall * 0.9, tall) }
+        } else {
+            window(mut f, v, side, d / 2.0, eaves * 0.38, tall * 0.9, tall)
+            window(mut f, v, side, d / 2.0, eaves * 1.08, tall * 0.55, tall * 0.6)
+        }
+    }
+    for (s, high, front) in slopes { if front { panel(mut f, v, s.on, quad(0.0, 0.0, s.wide, high), lit(v, roof, s.n), .Tiles) } }
+    if ahead { block(mut f, v, chimney, hex(0xb5614a), w * 0.11, w * 0.11, turn) }
+}
+
+/// The side of a car, 1.5 high, from the back bumper over the roof to the front one.
+priv fn car_side() -> Vec<Pt> {
+    [pt(-1.6, 0.32), pt(-1.7, 0.42), pt(-1.7, 0.78), pt(-1.58, 0.95), pt(-1.18, 1.0), pt(-0.9, 1.38), pt(-0.68, 1.5), pt(0.22, 1.5), pt(0.42, 1.4), pt(0.8, 1.0), pt(1.38, 0.93), pt(1.62, 0.8), pt(1.7, 0.6), pt(1.7, 0.42), pt(1.6, 0.32)]
+}
+
+/// Wheels are two flat rounds with a skin around them.
+priv fn car_wheel(mut f: Frame, v: View, at: Spot, way: (f32, f32), x: f32, z: f32, out: f32, k: f32, spin: f32, rims: bool) {
+    let r = 0.34 * k
+    let points: Vec<Pt> = []
+    let face: Vec<Spot> = []
+    for i in 0..24u32 {
+        let (s, c) = std.f32.sin_cos(i.to_f32() * 0.2617994)
+        for deep in [0.0f32, 0.22] {
+            let p = beside(at, way, x - out * deep * k, r + r * s, z + r * c)
+            let .Some(there) = f.see(v, p) else { return }
+            points.push(pt(there.x, there.y))
+            if deep == 0.0 { face.push(p) }
+        }
+    }
+    let skin = wrap(points)
+    let tire = Path.new()
+    for i in 0..skin.len() { if i == 0 { tire.move_to(skin[i].x, skin[i].y) } else { tire.line_to(skin[i].x, skin[i].y) } }
+    tire.close()
+    f.canvas.fill(tire, .Solid(hex(0x2a2630)))
+    f.canvas.stroke(tire, 1.5, .Solid(NIGHT))
+    if !rims { return }
+    for (size, color) in [(0.62f32, 0xd9d6deu32), (0.2, 0x3a3644)] {
+        let hub: Vec<Spot> = []
+        for i in 0..24u32 {
+            let (s, c) = std.f32.sin_cos(i.to_f32() * 0.2617994)
+            hub.push(beside(at, way, x, r + r * size * s, z + r * size * c))
+        }
+        f.sheet(v, hub, .Solid(hex(color)))
+        if size < 0.5 { continue }
+        for i in 0..5u32 {
+            let (s, c) = std.f32.sin_cos(i.to_f32() * 1.2566371 - spin)
+            let p: Vec<Spot> = []
+            for (a, b) in [(0.15f32, -0.06f32), (0.58, -0.11), (0.58, 0.11), (0.15, 0.06)] { p.push(beside(at, way, x, r + r * (s * a + c * b), z + r * (c * a - s * b))) }
+            f.sheet(v, p, .Solid(hex(0x75707f)))
+        }
+    }
+}
+
+priv fn car(mut f: Frame, v: View, t: Thing, color: Color, turn: f32, rolled: f32) {
+    let eye = eye_of(v)
+    let way = wheel(turn)
+    let k = t.size / 1.5
+    let half = 0.74 * k
+    let shape = car_side()
+    let glass = hex(0x9fd8ea)
+    // The side of the car that we see, or the one that is a little closer.
+    let toward = (eye.x - t.at.x) * way.1 - (eye.z - t.at.z) * way.0
+    let near: f32 = if toward >= 0.0 { 1.0 } else { -1.0 }
+    let spin = rolled / (0.34 * k)
+    for z in [-1.02f32, 1.02] { car_wheel(mut f, v, t.at, way, -near * half * 1.02, z * k, -near, k, spin, false) }
+    for z in [-1.02f32, 1.02] { car_wheel(mut f, v, t.at, way, near * half * 0.98, z * k, near, k, spin, false) }
+    // The skin over the top, piece by piece from far to near.
+    let order: Vec<(i64, u64)> = []
+    for i in 0..shape.len() - 1 {
+        let (a, b) = (shape[i], shape[i + 1])
+        order.push(((turned(v, beside(t.at, way, 0.0, (a.y + b.y) / 2.0 * k, (a.x + b.x) / 2.0 * k)).z * 10000.0).to_i64(), i))
+    }
+    order.sort()
+    for (_, i) in order {
+        let (a, b) = (shape[i], shape[i + 1])
+        let long = std.f32.hypot(b.x - a.x, b.y - a.y)
+        // Outward is to the left of the way from the back to the front.
+        let (ny, nz) = ((b.x - a.x) / long, -(b.y - a.y) / long)
+        let n = spot(nz * way.0, ny, nz * way.1)
+        let from = beside(t.at, way, -half, a.y * k, a.x * k)
+        if !faces(eye, from, n) { continue }
+        let on = Surface { from, right: spot(way.1, 0.0, -way.0), up: spot((b.x - a.x) / long * way.0, (b.y - a.y) / long, (b.x - a.x) / long * way.1) }
+        let w = half * 2.0
+        let h = long * k
+        panel(mut f, v, on, quad(0.0, 0.0, w, h), lit(v, color, n), .Plain)
+        if i == 4 || i == 8 {
+            panel(mut f, v, on, quad(w * 0.08, h * 0.08, w * 0.84, h * 0.84), lit(v, glass, n), .Plain)
+            let glint: Vec<Spot> = []
+            for p in [pt(w * 0.2, h * 0.1), pt(w * 0.34, h * 0.1), pt(w * 0.5, h * 0.9), pt(w * 0.36, h * 0.9)] { glint.push(on_surface(on, p)) }
+            f.sheet(v, glint, .Solid(hex(0xffffff).fade(0.4)))
+        }
+        if i == 1 || i == 11 {
+            // Lamps, and a plate at the back.
+            let lamp = if i == 1 { hex(0xe2383f) } else { hex(0xfff2b8) }
+            for x in [0.07f32, 0.71] { panel(mut f, v, on, quad(w * x, h * 0.3, w * 0.22, h * (if i == 1 { 0.45 } else { 0.62 })), lamp, .Plain) }
+            if i == 1 { panel(mut f, v, on, quad(w * 0.36, h * 0.15, w * 0.28, h * 0.4), hex(0xf7f3e6), .Plain) }
+        }
+        if i == 12 { panel(mut f, v, on, quad(w * 0.3, 0.0, w * 0.4, h * 0.95), hex(0x3a3644), .Plain) }
+    }
+    if std.f32.abs(toward) < half { return }
+    let on = Surface { from: beside(t.at, way, near * half, 0.0, 0.0), right: spot(way.0 * k, 0.0, way.1 * k), up: spot(0.0, k, 0.0) }
+    let n = spot(near * way.1, 0.0, -near * way.0)
+    panel(mut f, v, on, shape, lit(v, color, n), .Plain)
+    for z in [-1.02f32, 1.02] {
+        // The dark room above a wheel.
+        let arch: Vec<Spot> = []
+        for i in 0..17u32 {
+            let (s, c) = std.f32.sin_cos(i.to_f32() / 16.0 * 3.1415927)
+            arch.push(on_surface(on, pt(z + 0.43 * c, 0.32 + 0.46 * s)))
+        }
+        f.sheet(v, arch, .Solid(hex(0x1e1a26)))
+    }
+    for pane in [[pt(-1.02, 1.0), pt(-0.78, 1.33), pt(-0.62, 1.41), pt(-0.3, 1.41), pt(-0.3, 1.0)], [pt(-0.2, 1.0), pt(-0.2, 1.41), pt(0.2, 1.41), pt(0.34, 1.34), pt(0.64, 1.0)]] { panel(mut f, v, on, pane, lit(v, glass, n), .Plain) }
+    for (a, b) in [(pt(-0.25, 0.95), pt(-0.25, 0.36)), (pt(0.56, 0.95), pt(0.52, 0.36))] { crack(mut f, v, [on_surface(on, a), on_surface(on, b)], 0.014, 0.6) }
+    panel(mut f, v, on, quad(-0.12, 0.82, 0.2, 0.05), hex(0xe9e6ee), .Plain)
+    for z in [-1.02f32, 1.02] { car_wheel(mut f, v, t.at, way, near * half * 1.04, z * k, near, k, spin, true) }
+}
+
+/// A line on something, `width` wide.
+priv fn crack(mut f: Frame, v: View, points: [Spot], width: f32, strength: f32) {
+    let line = Path.new()
+    let scale: f32 = 0.0
+    for i in 0..points.len() {
+        let .Some(s) = f.see(v, points[i]) else { return }
+        if i == 0 { line.move_to(s.x, s.y) } else { line.line_to(s.x, s.y) }
+        scale = std.f32.max(scale, s.scale)
+    }
+    f.canvas.stroke(line, std.f32.max(scale * width, 0.8), .Solid(NIGHT.fade(strength)))
+}
+
+/// A facet of a rock.
+@derive(Copy)
+priv struct Facet { a: Spot, b: Spot, c: Spot, n: Spot }
+
+priv fn cliff(mut f: Frame, v: View, t: Thing, rock: Color, top: Color, w: f32, d: f32, turn: f32) {
+    let eye = eye_of(v)
+    let way = wheel(turn)
+    let seed = (std.f32.abs(t.at.x * 37.0 + t.at.z * 91.0 + w * 13.0)).to_i32() % 3000
+    let around: u32 = 11
+    let rings: Vec<Vec<Spot>> = []
+    for (j, high, size) in [(0u32, 0.0f32, 1.0f32), (1, 0.38, 0.92), (2, 0.72, 0.87), (3, 1.0, 0.82)] {
+        let ring: Vec<Spot> = []
+        for i in 0..around {
+            let angle = (i.to_f32() + 0.5 * (j % 2).to_f32() + 0.35 * chance(seed, i.to_i32(), j)) * 6.2831855 / around.to_f32()
+            let (s, c) = std.f32.sin_cos(angle)
+            let r = size * (0.9 + 0.16 * chance(seed, i.to_i32(), j + 9))
+            let y = if j == 0 || j == 3 { high } else { high + 0.12 * (chance(seed, i.to_i32(), j + 30) - 0.5) }
+            ring.push(beside(t.at, way, s * r * w / 2.0, y * t.size, c * r * d / 2.0))
+        }
+        rings.push(ring)
+    }
+    let facets: Vec<Facet> = []
+    let middle = spot(t.at.x, t.at.y + t.size * 0.5, t.at.z)
+    for j in 0..3u64 { for i in 0..around.to_u64() {
+        let next = (i + 1) % around.to_u64()
+        let (a, b, c, e) = (rings[j][i], rings[j][next], rings[j + 1][i], rings[j + 1][next])
+        let two: [(Spot, Spot, Spot)] = if j % 2 == 0 { [(a, b, c), (b, e, c)] } else { [(a, e, c), (a, b, e)] }
+        for (p, q, r) in two {
+            let (ux, uy, uz) = (q.x - p.x, q.y - p.y, q.z - p.z)
+            let (wx, wy, wz) = (r.x - p.x, r.y - p.y, r.z - p.z)
+            let n = spot(uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx)
+            let long = std.f32.max(std.f32.sqrt(n.x * n.x + n.y * n.y + n.z * n.z), 0.0001)
+            let out: f32 = if (p.x - middle.x) * n.x + (p.z - middle.z) * n.z < 0.0 { -1.0 } else { 1.0 }
+            let unit = spot(n.x / long * out, n.y / long * out, n.z / long * out)
+            if faces(eye, p, unit) { facets.push(Facet { a: p, b: q, c: r, n: unit }) }
+        }
+    } }
+    let order: Vec<(i64, u64)> = []
+    for i in 0..facets.len() {
+        let c = facets[i]
+        order.push(((turned(v, spot((c.a.x + c.b.x + c.c.x) / 3.0, (c.a.y + c.b.y + c.c.y) / 3.0, (c.a.z + c.b.z + c.c.z) / 3.0)).z * 10000.0).to_i64(), i))
+    }
+    order.sort()
+    // First a thick outline around everything, then the facets with thin lines between them.
+    for c in facets { outline_wide(mut f, v, [c.a, c.b, c.c], 2.0) }
+    let lid = rings[3]
+    let above = eye.y > t.at.y + t.size
+    if above { outline_wide(mut f, v, lid, 2.0) }
+    for (_, i) in order {
+        let c = facets[i]
+        f.sheet(v, [c.a, c.b, c.c], .Solid(lit(v, rock, c.n).mix(shade(rock, 0.3), 0.25 * chance(seed, i.to_i32(), 50))))
+        crack(mut f, v, [c.a, c.b, c.c, c.a], 0.012, 0.24)
+        if chance(seed, i.to_i32(), 60) > 0.45 {
+            let (a, b) = (mix_spot(c.a, c.b, 0.5), mix_spot(c.b, c.c, 0.45))
+            let knee = mix_spot(mix_spot(a, b, 0.5), c.a, 0.18)
+            crack(mut f, v, [a, knee, mix_spot(knee, b, 0.6)], 0.02, 0.5)
+        }
+    }
+    if above { f.sheet(v, lid, .Solid(shine(top, 0.1))) }
+    // Grass hangs over the edge.
+    for i in 0..lid.len() {
+        let (a, b) = (lid[i], lid[(i + 1) % lid.len()])
+        let n = spot(a.x + b.x - 2.0 * t.at.x, 0.0, a.z + b.z - 2.0 * t.at.z)
+        if !faces(eye, a, n) { continue }
+        let edge: Vec<Spot> = []
+        for k in 0..9u32 {
+            let p = mix_spot(a, b, k.to_f32() / 8.0)
+            let low = t.size * (if k % 2 == 0 { 0.03 } else { 0.07 + 0.08 * chance(seed, i.to_i32(), k + 70) })
+            edge.push(spot(p.x + n.x * 0.01, p.y - low, p.z + n.z * 0.01))
+        }
+        let fringe: Vec<Spot> = [b, a]
+        for p in edge { fringe.push(p) }
+        f.sheet(v, fringe, .Solid(shade(top, 0.14)))
+        crack(mut f, v, edge, 0.02, 0.9)
+    }
+    if above {
+        let line: Vec<Spot> = []
+        for p in lid { line.push(p) }
+        line.push(lid[0])
+        crack(mut f, v, line, 0.012, 0.35)
+    }
+}
+
+/// The corners of the tightest band around all points.
+priv fn wrap(points: Vec<Pt>) -> Vec<Pt> {
+    let out: Vec<Pt> = []
+    if points.len() < 3 { return points.clone() }
+    let start: u64 = 0
+    for i in 0..points.len() { if points[i].x < points[start].x || (points[i].x == points[start].x && points[i].y < points[start].y) { start = i } }
+    let at = start
+    for _ in 0..points.len() {
+        out.push(points[at])
+        let next = if at == 0 { 1u64 } else { 0u64 }
+        for i in 0..points.len() {
+            let (p, q, r) = (points[at], points[next], points[i])
+            let turn = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+            let far = std.f32.hypot(r.x - p.x, r.y - p.y) > std.f32.hypot(q.x - p.x, q.y - p.y)
+            if i != at && (turn < 0.0 || (turn == 0.0 && far)) { next = i }
+        }
+        at = next
+        if at == start { break }
+    }
+    out
+}

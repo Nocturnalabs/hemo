@@ -163,8 +163,7 @@ priv fn sky(mut f: hemo.Frame, v: hemo.View) {
 
 /// Grass, a round square with a ring of stones, and paths that lead away from it.
 priv fn ground(mut f: hemo.Frame, v: hemo.View) {
-    let line = f.horizon(v)
-    f.canvas.fill(hemo.Path.rect(0.0, line, f.w, f.h * 3.0, 0.0), .Linear { from: hemo.pt(0.0, line), to: hemo.pt(0.0, f.h), a: hemo.hex(0x7fb07c), b: hemo.hex(0x4f8f5c) })
+    f.field(v, .Grass, hemo.hex(0x62a064))
     for (dx, dz) in [(1.0f32, 0.0f32), (-1.0, 0.0)] {
         f.sheet(v, [hemo.spot(dz * 0.7 + dx, 0.0, dx * 0.7 + dz), hemo.spot(dz * 0.7 + dx * 40.0, 0.0, dx * 0.7 + dz * 40.0), hemo.spot(-dz * 0.7 + dx * 40.0, 0.0, -dx * 0.7 + dz * 40.0), hemo.spot(-dz * 0.7 + dx, 0.0, -dx * 0.7 + dz)], .Solid(hemo.hex(0xdcbd90)))
     }
@@ -172,12 +171,6 @@ priv fn ground(mut f: hemo.Frame, v: hemo.View) {
     f.sheet(v, hemo.disc(0.0, 0.0, 2.42), .Solid(hemo.hex(0xe3c69b)))
     f.sheet(v, hemo.disc(0.0, 0.0, 1.55), .Solid(hemo.hex(0xd6b486)))
     f.sheet(v, hemo.disc(0.0, 0.0, 1.47), .Solid(hemo.hex(0xe3c69b)))
-    for i in 0..70u32 {
-        let r = 2.9 + 9.0 * hemo.random(i * 2)
-        let (s, c) = std.f32.sin_cos(i.to_f32() * 2.39996)
-        // Dark tufts of grass beside the paths.
-        if std.f32.abs(r * c) > 1.1 { f.sheet(v, hemo.disc(r * s, r * c, 0.07 + 0.14 * hemo.random(i * 2 + 1)), .Solid(hemo.hex(0x3f7f54).fade(0.55))) }
-    }
 }
 
 /// Everything that stands around them.
@@ -199,15 +192,15 @@ priv fn park() -> Vec<hemo.Thing> {
             }
             continue
         }
-        all.push(hemo.Thing.post(hemo.spot(x, 0.0, z), 0.17 * big, 0.12 * big, 1.5 * big, wood))
-        all.push(hemo.Thing.ball(hemo.spot(x, 2.2 * big, z), 0.9 * big, leaf))
-        all.push(hemo.Thing.ball(hemo.spot(x + 0.62 * big, 1.8 * big, z + 0.25), 0.6 * big, leaf))
-        all.push(hemo.Thing.ball(hemo.spot(x - 0.55 * big, 1.75 * big, z - 0.3), 0.62 * big, leaf))
+        all.push(hemo.Thing.post(hemo.spot(x, 0.0, z), 0.17 * big, 0.12 * big, 1.5 * big, wood).of(.Bark))
+        all.push(hemo.Thing.ball(hemo.spot(x, 2.2 * big, z), 0.9 * big, leaf).of(.Leaves))
+        all.push(hemo.Thing.ball(hemo.spot(x + 0.62 * big, 1.8 * big, z + 0.25), 0.6 * big, leaf).of(.Leaves))
+        all.push(hemo.Thing.ball(hemo.spot(x - 0.55 * big, 1.75 * big, z - 0.3), 0.62 * big, leaf).of(.Leaves))
     }
     // A bench behind them, a lamp, and a few stones.
     for x in [-0.55f32, 0.55] { all.push(hemo.Thing.block(hemo.spot(x, 0.0, -1.95), 0.1, 0.36, 0.4, 0.0, hemo.hex(0x4b4f63))) }
-    all.push(hemo.Thing.block(hemo.spot(0.0, 0.36, -1.95), 1.5, 0.08, 0.46, 0.0, hemo.hex(0xb9774a)))
-    all.push(hemo.Thing.block(hemo.spot(0.0, 0.55, -2.17), 1.5, 0.26, 0.06, 0.0, hemo.hex(0xb9774a)))
+    all.push(hemo.Thing.block(hemo.spot(0.0, 0.36, -1.95), 1.5, 0.08, 0.46, 0.0, hemo.hex(0xb9774a)).of(.Planks))
+    all.push(hemo.Thing.block(hemo.spot(0.0, 0.55, -2.17), 1.5, 0.26, 0.06, 0.0, hemo.hex(0xb9774a)).of(.Planks))
     all.push(hemo.Thing.post(hemo.spot(1.95, 0.0, -1.3), 0.13, 0.1, 0.14, hemo.hex(0x3a3f55)))
     all.push(hemo.Thing.post(hemo.spot(1.95, 0.14, -1.3), 0.05, 0.04, 2.1, hemo.hex(0x3a3f55)))
     all.push(hemo.Thing.ball(hemo.spot(1.95, 2.38, -1.3), 0.17, hemo.hex(0xffe9a8)))

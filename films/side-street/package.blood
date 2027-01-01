@@ -1,0 +1,9 @@
+/// `side_street`: a hemo film.
+Package {
+    name: "side_street"
+    entry: "side_street.main"
+    deps: [
+        Dep { name: "hemo", caps: [.Clock, .Env, .Fs, .Net, .Process, .Scheduler, .Stdio] },
+        Dep { name: "motion", source: .Blood },
+    ]
+}
