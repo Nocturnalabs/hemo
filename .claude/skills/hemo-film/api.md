@@ -114,13 +114,29 @@ fn voices(film: X) -> Vec<str> { [ANA] }                            // one recor
 let mouth = f.say(ANA, hemo.Cut {})                                 // plays it, returns its Mouth
 f.actor(hemo.Actor { hair: .Curls, seed: 2 }, x, feet_y, height, hemo.Act {
     mouth, face: hemo.Face.mix(hemo.Face.calm(), hemo.Face.angry(), t), hands: hemo.Hands.hips()
-    turn: -0.5, look: hemo.pt(0.0, -0.5), tilt: 4.0, walked: pixels, walking: 1.0, jump: 20.0
+    turn: -40.0, look: hemo.pt(0.0, -0.5), tilt: 4.0, walked: pixels, walking: 1.0, jump: 20.0
 })
 ```
 
 Hair: Bald, Tuft, Curls, Bob, Beanie. Faces: calm, happy, angry, sad, shocked, smug, bored. Hands: rest,
 hips, shrug, point(height), wave(seconds), think, watch. Call `f.say` before the scenes, so that cuts do
-not restart the voice. `films/small-talk` is a full example.
+not restart the voice. `turn` is in degrees: 0 faces us, 90 right, 180 away.
+
+## A 2.5D world
+
+```rust
+let v = hemo.View { at: hemo.spot(0.0, 0.9, 0.0), yaw: degrees, pitch: 8.0, away: 4.4, tall: 2.6, sun: -50.0 }
+// 1. sky, then ground from f.horizon(v) down; 2. flat shapes; 3. everything that stands
+f.sheet(v, hemo.disc(0.0, 0.0, 2.0), paint)
+f.world(v, [hemo.Thing.person(at, 1.7, who, act), hemo.Thing.ball(at, r, color),
+            hemo.Thing.block(at, w, h, d, turn, color), hemo.Thing.post(at, bottom, top, h, color)])
+```
+
+Meters; x right, y up, z toward the camera at yaw 0. Animate `yaw` to circle, and cut between views. Keep
+things farther out than `away`, or low, so the camera does not pass through them, and do not let them
+stick into each other. Place hills, clouds and the sun with `f.toward(v, direction)` or
+`f.bearing(v, x)`. In a world, `Act.turn` is a world direction; `walked` and `jump` are in meters.
+`films/small-talk` is a full example.
 
 ## Groups
 
@@ -166,7 +182,7 @@ f.captions(SRT, hemo.Caption {})                                    // last in d
 ```
 
 Cue times count from the start of the film, also inside a scene. `Caption` fields, all optional:
-`size` (pixels), `bottom` and `width` (0 to 1 of the film), `weight`, `color`, `back`. On Reels and
+`size` (pixels), `bottom` and `width` (0 to 1 of the film), `weight`, `color`, `edge` (the black outline), `back` (a box, off by default). On Reels and
 TikTok use `bottom: 0.8`, above the app's own buttons. Lines wrap and balance by themselves; tags
 such as `<i>` are dropped. Write the SRT yourself from the script when the user has none, but never
 guess the words of a recording.

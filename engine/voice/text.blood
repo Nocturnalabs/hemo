@@ -110,6 +110,23 @@ pub fn Frame.text(mut f: Frame, words: str, x: f32, y: f32, style: Type, paint: 
     f.text_each(words, x, y, style, paint) { _ => Pose {} }
 }
 
+/// Draws a line around one line of text, `width` pixels thick and half inside the letters. Draw the text
+/// itself on top.
+pub fn Frame.text_edge(mut f: Frame, words: str, x: f32, y: f32, style: Type, width: f32, paint: Paint) {
+    let (letters, whole) = f.voice.letters(words, style)
+    let left = match style.align {
+        .Left => x
+        .Center => x - whole / 2.0
+        .Right => x - whole
+    }
+    for letter in letters {
+        let mat = f.canvas.mat
+        f.canvas.mat = mat.then(Mat { e: left + letter.x, f: y })
+        f.canvas.stroke(letter.path, width, paint)
+        f.canvas.mat = mat
+    }
+}
+
 /// Draws text where each letter gets its own pose, relative to its place in the line.
 /// Letters scale and rotate around the middle of their baseline.
 pub fn Frame.text_each(mut f: Frame, words: str, x: f32, y: f32, style: Type, paint: Paint, pose: u64 -> Pose) {

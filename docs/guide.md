@@ -247,11 +247,36 @@ fn draw(film: Promo, mut f: hemo.Frame) {
 - **Looks:** `hair` is `.Bald`, `.Tuft`, `.Curls`, `.Bob` or `.Beanie`. Set the colors `skin`, `shirt`, `pants`, `shoes` and `hair_color`, and give each character another `seed`, so that they blink at different times.
 - **Faces:** `calm`, `happy`, `angry`, `sad`, `shocked`, `smug` and `bored`. `Face.mix` goes from one to another.
 - **Hands:** `rest`, `hips`, `shrug`, `point`, `wave`, `think` and `watch`, with `Hands.mix`.
-- **Body:** `turn`, `look`, `lean`, `tilt`, `squash`, `jump`, and `flush` to color the face.
+- **Turning:** `turn` is in degrees: 0 faces us, 90 faces right, 180 faces away and -90 faces left. `head` turns the head on top of that, and `sun` says where the light comes from.
+- **Body:** `look`, `lean`, `tilt`, `squash`, `jump`, and `flush` to color the face.
 - **Walking:** move `x` yourself, and set `walked` to the pixels covered so far and `walking` to 1. The feet then stay put on the ground.
 - **Talking:** list recordings in `voices`. `f.say` plays one and returns its mouth. It listens to loudness and tone, so music in the recording moves the mouth too. Record each character in a file of their own.
 
-Small Talk shows all of this, with cuts between cameras: [its code](../films/small-talk/film.blood).
+## A world to walk around in
+
+`f.world` puts characters and simple shapes into a space. A `View` is the camera; animate its `yaw` from 0
+to 360 to walk all the way around:
+
+```rust
+let v = hemo.View { at: hemo.spot(0.0, 0.9, 0.0), yaw: 360.0 * f.progress(), pitch: 8.0, tall: 2.6 }
+f.canvas.clear(hemo.hex(0x9fd0e6))
+f.canvas.fill(hemo.Path.rect(0.0, f.horizon(v), f.w, f.h * 2.0, 0.0), .Solid(hemo.hex(0x6da36f)))
+f.sheet(v, hemo.disc(0.0, 0.0, 2.0), .Solid(hemo.hex(0xe3c69b)))
+f.world(v, [
+    hemo.Thing.person(hemo.spot(0.0, 0.0, 0.0), 1.7, hemo.Actor {}, hemo.Act { turn: 0.0 })
+    hemo.Thing.post(hemo.spot(1.5, 0.0, -1.0), 0.15, 0.1, 1.4, hemo.hex(0x8a5a3c))
+    hemo.Thing.ball(hemo.spot(1.5, 2.0, -1.0), 0.8, hemo.hex(0x3c8a5b))
+])
+```
+
+- **Space:** `x` goes right, `y` up and `z` toward the camera at `yaw` 0. Think in meters.
+- **Camera:** it looks at `at` from `away` meters, tilted down by `pitch`, and shows `tall` meters from top to bottom. For several aspect ratios, make `tall` bigger when the picture is narrow.
+- **Things:** `person`, `ball`, `block` and `post`, which is also a cone when its top is 0. Near ones cover far ones, and all cast a shadow away from `sun`. In `Act`, `turn` is now a direction in the world, and `walked` and `jump` are in meters.
+- **Ground and sky:** `f.sheet` lays flat shapes on the ground. `f.horizon`, `f.toward` and `f.bearing` place the sky and the hills, so that they pass by as the camera turns.
+
+It is a drawing with depth, not a full 3D engine: things are sorted as a whole, so they must not stick
+into each other, and there are no textures or 3D models. Small Talk shows all of this:
+[its code](../films/small-talk/film.blood).
 
 ## Subtitles
 
@@ -269,7 +294,8 @@ impl hemo.Film for Promo {
 ```
 
 Times count from the start of the film, also inside a `scene`. Long lines wrap and balance by
-themselves. Set the size, position and colors with `hemo.Caption`.
+themselves. The letters are white with a black outline. Set their size, position and colors with
+`hemo.Caption`; give `back` a color for a box behind them.
 
 ## Fonts
 

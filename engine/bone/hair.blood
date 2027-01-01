@@ -1,0 +1,142 @@
+/// Bone: hair and hats. Each is a shell around the skull that ends at a line, plus round locks.
+namespace hemo
+
+/// A ball of hair: radians from the face, height on the skull, distance from its middle and size.
+@derive(Copy)
+priv struct Lock { across: f32, v: f32, out: f32, r: f32 }
+
+priv struct Hairdo { kind: Hair, locks: Vec<Lock> }
+
+priv fn hair_of(kind: Hair) -> Hairdo {
+    let locks: Vec<Lock> = []
+    match kind {
+        .Tuft => { for (v, out, r) in [(-1.02f32, 16.0f32, 9.0f32), (-1.2, 19.0, 8.0), (-1.36, 15.0, 5.5), (-1.43, 8.0, 3.0)] { locks.push(Lock { across: 0.25, v, out, r }) } }
+        .Curls => {
+            for i in 0..9u32 { locks.push(Lock { across: i.to_f32() * 0.698 + 0.35, v: -0.5 - 0.12 * (i % 2).to_f32(), out: 36.0, r: 13.0 }) }
+            for i in 0..6u32 { locks.push(Lock { across: i.to_f32() * 1.047, v: -1.0, out: 21.0, r: 14.0 }) }
+            for i in 0..5u32 { locks.push(Lock { across: 1.9 + i.to_f32() * 0.62, v: 0.0, out: 36.0, r: 12.0 }) }
+            locks.push(Lock { across: 0.0, v: -1.22, out: 0.0, r: 15.0 })
+        }
+        .Beanie => locks.push(Lock { across: 0.0, v: -1.62, out: 0.0, r: 8.5 })
+        .Bob | .Bald => {}
+    }
+    Hairdo { kind, locks: move locks }
+}
+
+/// How low the hair reaches, `across` radians from the middle of the face.
+priv fn hairline(kind: Hair, across: f32) -> f32 {
+    let a = std.f32.abs(nearest(across))
+    match kind {
+        .Beanie => -0.34
+        .Bob => {
+            let t = ramp(a, pt(0.75, 1.15))
+            lerp(-0.5 + 0.1 * a, 0.78, t)
+        }
+        .Curls => lerp(-0.5, 0.5, ramp(a, pt(1.25, 1.9)))
+        _ => lerp(-0.5 - 0.07 * std.f32.sin(nearest(across) * 7.0), 0.5, ramp(a, pt(1.15, 1.95)))
+    }
+}
+
+priv fn ramp(x: f32, over: Pt) -> f32 {
+    let t = clamp01((x - over.x) / (over.y - over.x))
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// How wide the shell is at height `v`.
+priv fn shell(kind: Hair, v: f32) -> f32 {
+    match kind {
+        .Bob => if v > -0.25 { 43.5 + 2.0 * clamp01(v) } else { 43.5 * std.f32.pow(std.f32.max(0.0, 1.0 - std.f32.pow((-0.25 - v) / 0.98, 2.2)), 0.455) }
+        .Beanie => if v > -0.5 { 40.5 } else { 40.5 * std.f32.pow(std.f32.max(0.0, 1.0 - std.f32.pow((-0.5 - v) / 1.0, 2.2)), 0.455) }
+        _ => skull(v / 1.1) * 1.07
+    }
+}
+
+priv fn crown(kind: Hair) -> f32 {
+    match kind {
+        .Bob => -1.23
+        .Beanie => -1.5
+        _ => -1.1
+    }
+}
+
+/// The half of the shell that faces us, or the other half with `back`, above the line `low`.
+priv fn cap(kind: Hair, way: f32, back: bool, low: f32 -> f32) -> Path {
+    let p = Path.new()
+    let sign: f32 = if back { -1.0 } else { 1.0 }
+    for i in 0..41u32 {
+        // From the left edge to the right one, along the line.
+        let angle = (i.to_f32() / 40.0 - 0.5) * 3.1415927
+        let (s, c) = std.f32.sin_cos(angle)
+        let v = low((if back { 3.1415927 - angle } else { angle }) - way)
+        let r = shell(kind, v)
+        let y = v * SKULL + sign * c * r * DIP
+        if i == 0 { p.move_to(r * s, y) } else { p.line_to(r * s, y) }
+    }
+    let top = crown(kind)
+    for side in [1.0f32, -1.0] {
+        let end = low((if back { 3.1415927 - side * 1.5707964 } else { side * 1.5707964 }) - way)
+        for i in 0..25u32 {
+            // Small steps near the crown, where the shell curves most.
+            let t = i.to_f32() / 24.0
+            let u = if side > 0.0 { 1.0 - (1.0 - t) * (1.0 - t) } else { t * t }
+            let v = if side > 0.0 { lerp(end, top, u) } else { lerp(top, end, u) }
+            p.line_to(side * shell(kind, v), v * SKULL)
+        }
+    }
+    p.close()
+    p
+}
+
+/// Draws shapes as one: a shared outline, and no lines between them.
+priv fn together(mut f: Frame, shapes: Vec<Path>, paint: Paint, ink: Color) {
+    for p in shapes { f.canvas.stroke(p, LINE * 2.0, .Solid(ink)) }
+    for p in shapes { f.canvas.fill(p, paint) }
+}
+
+/// The locks on our side of the head, or on the far side.
+priv fn locks_on(h: Hairdo, way: f32, near: bool) -> Vec<Path> {
+    let out: Vec<Path> = []
+    let quiff: Vec<Round> = []
+    for l in h.locks {
+        let (s, c) = std.f32.sin_cos(l.across + way)
+        if (c >= -0.2) != near { continue }
+        let r = Round { x: l.out * s, y: l.v * SKULL + l.out * c * DIP, rx: l.r, ry: l.r }
+        if h.kind is .Tuft { quiff.push(r) } else { out.push(hull([r])) }
+    }
+    for i in 1..std.num.max(quiff.len(), 1) { out.push(hull([quiff[i - 1], quiff[i]])) }
+    out
+}
+
+priv fn back_hair(mut f: Frame, who: Actor, h: Hairdo, way: f32, sun: (f32, f32)) {
+    if h.kind is .Bald { return }
+    let kind = h.kind
+    let shapes: Vec<Path> = if kind is .Beanie { [] } else { locks_on(h, way, false) }
+    shapes.push(cap(kind, way, true, { a => hairline(kind, a) }))
+    together(mut f, shapes, .Solid(shade(who.hair_color, 0.4)), who.ink)
+}
+
+priv fn front_hair(mut f: Frame, who: Actor, h: Hairdo, way: f32, sun: (f32, f32)) {
+    if h.kind is .Bald { return }
+    let kind = h.kind
+    let shapes: Vec<Path> = [cap(kind, way, false, { a => hairline(kind, a) })]
+    if !(kind is .Beanie) { shapes.append_move(locks_on(h, way, true)) }
+    together(mut f, shapes, round_paint(who.hair_color, 0.0, -12.0, 44.0, sun), who.ink)
+    if kind is .Beanie {
+        // A folded band, and a pompom.
+        let pale = shine(who.hair_color, 0.35)
+        let band: Vec<Round> = []
+        let fold = Path.new()
+        for (i, v) in [(0u32, -0.3f32), (1, -0.66)] {
+            for k in 0..31u32 {
+                let t = k.to_f32() / 30.0
+                let (s, c) = std.f32.sin_cos(((if i == 0 { t } else { 1.0 - t }) - 0.5) * 3.1415927)
+                let x = 42.0 * s
+                let y = v * SKULL + 42.0 * c * DIP
+                if i == 0 && k == 0 { fold.move_to(x, y) } else { fold.line_to(x, y) }
+            }
+        }
+        fold.close()
+        inked(mut f, fold, round_paint(pale, 0.0, -18.0, 42.0, sun), who.ink)
+        for l in h.locks { inked(mut f, oval(0.0, l.v * SKULL, l.r, l.r), round_paint(pale, 0.0, l.v * SKULL, l.r, sun), who.ink) }
+    }
+}

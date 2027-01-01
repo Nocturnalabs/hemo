@@ -6,11 +6,17 @@ What each version of hemo added, changed or fixed.
 
 ### New
 
-- 2D characters, with `f.actor`: they turn, walk without sliding, blink, pull faces, gesture and jump. Choose their hair, skin and clothes.
+- Characters with volume, with `f.actor`: they turn all the way around, walk without sliding, blink, pull faces, gesture and jump. Choose their hair, skin and clothes.
+- A 2.5D world, with `f.world` and `hemo.View`: a camera that circles people, trees and blocks through 360 degrees, with sunlight and shadows, and without a GPU.
+- Outlined text, with `f.text_edge`.
 - Mouths that follow a recording in any language, with `f.say`.
 - Several aspect ratios from one film: `--ratio 9:16,1:1,16:9` exports them all, and the studio has a menu to switch between them.
 - Layouts that adapt: `f.shape()` tells wide, square and tall pictures apart, and `f.stage` fits a fixed layout into any of them.
-- Example film Small Talk, in which two characters find out that they can speak.
+- Example film Small Talk, in which two characters find out that they can speak while the camera walks around them.
+
+### Changed
+
+- Subtitles are now white letters with a black outline instead of white letters in a box. For the old look, use `hemo.Caption { edge: 0.0, back: hemo.hex(0x000000).fade(0.65) }`.
 
 ## 0.4.0 - 2027-01-01
 

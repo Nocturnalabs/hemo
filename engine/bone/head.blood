@@ -1,0 +1,185 @@
+/// Bone: heads. The face and the hair lie on a round skull, so they turn out of sight with it.
+namespace hemo
+
+/// Half the height of a skull. Heights on it go from -1 at the top to 1 at the chin.
+priv const SKULL: f32 = 36.0
+
+/// How wide the skull is at height `v`.
+priv fn skull(v: f32) -> f32 { 38.0 * std.f32.pow(std.f32.max(0.0, 1.0 - std.f32.pow(std.f32.min(std.f32.abs(v), 1.0), 2.4)), 0.43) }
+
+/// A point on the skull, `across` radians from the middle of the face, for a head turned by `way`
+/// radians. Points that are out of sight stay on the edge. The last number is how much it faces us.
+priv fn on_skull(across: f32, v: f32, way: f32, grow: f32) -> (Pt, f32) {
+    let facing = std.f32.cos(across + way)
+    let angle = nearest(across + way)
+    let edge = std.f32.max(-1.5707964, std.f32.min(1.5707964, angle))
+    let (s, c) = std.f32.sin_cos(edge)
+    let r = skull(v) * grow
+    (pt(r * s, v * SKULL * grow + r * c * DIP), facing)
+}
+
+/// The same angle between half a turn to the left and half a turn to the right.
+priv fn nearest(angle: f32) -> f32 { angle - 6.2831855 * std.f32.floor(angle / 6.2831855 + 0.5) }
+
+priv fn head(mut f: Frame, who: Actor, act: Act, seconds: f32, sun: (f32, f32)) {
+    let skin = who.skin.mix(act.flush_color, clamp01(act.flush))
+    let straight = (act.turn + act.head) * 0.017453293
+    // As in most cartoons, a head seen from the side still shows us a little more of its face.
+    let way = nearest(straight - 0.26 * std.f32.sin(straight))
+    let locks = hair_of(who.hair)
+    back_hair(mut f, who, locks, way, sun)
+    if !(who.hair is .Bob) { for s in [-1.0f32, 1.0] { ear(mut f, who, skin, s, way, sun, false) } }
+    let round: Vec<Round> = []
+    for i in 0..25u32 {
+        // Closer together near the crown and the chin, where the skull curves most.
+        let v = std.f32.sin((i.to_f32() / 24.0 - 0.5) * 3.1415927)
+        round.push(Round { x: 0.0, y: v * SKULL, rx: skull(v), ry: 0.5 })
+    }
+    inked(mut f, hull(round), round_paint(skin, 0.0, 0.0, 38.0, sun), who.ink)
+    let open = clamp01(blink(seconds, who.seed)) * act.face.eyes
+    for s in [-1.0f32, 1.0] { eye(mut f, who, act, s, open, way) }
+    lips(mut f, who, act, way)
+    nose(mut f, who, skin, way, sun)
+    front_hair(mut f, who, locks, way, sun)
+    if !(who.hair is .Bob) { for s in [-1.0f32, 1.0] { ear(mut f, who, skin, s, way, sun, true) } }
+    for s in [-1.0f32, 1.0] { brow(mut f, who, act, s, way) }
+}
+
+priv fn ear(mut f: Frame, who: Actor, skin: Color, s: f32, way: f32, sun: (f32, f32), near: bool) {
+    let (side, toward) = std.f32.sin_cos(way + s * 1.5707964)
+    // Only an ear that is clearly on our side of the head covers it.
+    if (toward > 0.3) != near { return }
+    let x = side * 38.0
+    let y = 5.0 + toward * 38.0 * DIP
+    let wide = 4.0 + 4.0 * std.f32.abs(toward)
+    inked(mut f, oval(x, y, wide, 9.0), round_paint(skin, x, y, 9.0, sun), who.ink)
+    if near {
+        let fold = Path.new()
+        fold.move_to(x - 2.5, y + 4.0)
+        fold.quad_to(x + 3.5, y, x - 1.5, y - 4.0)
+        f.canvas.stroke(fold, 2.0, .Solid(who.ink.fade(0.6)))
+    }
+}
+
+/// A flat drawing in the face, bent around the skull: an ellipse at height `v`.
+priv fn face_oval(across: f32, v: f32, rx: f32, ry: f32, way: f32) -> Path {
+    let p = Path.new()
+    for i in 0..28u32 {
+        let (s, c) = std.f32.sin_cos(i.to_f32() * 6.2831855 / 28.0)
+        let (at, _) = on_skull(across + rx * c / 36.0, v + ry * s / SKULL, way, 1.0)
+        if i == 0 { p.move_to(at.x, at.y) } else { p.line_to(at.x, at.y) }
+    }
+    p.close()
+    p
+}
+
+/// A curve in the face from `a` to `c`, pulled toward `b`. Points are (radians across, height).
+priv fn face_curve(mut p: Path, a: Pt, b: Pt, c: Pt, way: f32, first: bool) {
+    for i in 0..11u32 {
+        let t = i.to_f32() / 10.0
+        let u = 1.0 - t
+        let (at, _) = on_skull(a.x * u * u + 2.0 * b.x * u * t + c.x * t * t, a.y * u * u + 2.0 * b.y * u * t + c.y * t * t, way, 1.0)
+        if i == 0 && first { p.move_to(at.x, at.y) } else { p.line_to(at.x, at.y) }
+    }
+}
+
+priv fn eye(mut f: Frame, who: Actor, act: Act, s: f32, open: f32, way: f32) {
+    let across = s * 0.42
+    let v: f32 = -0.08
+    if on_skull(across, v, way, 1.0).1 < 0.1 { return }
+    let w: f32 = 9.6
+    let h = 10.5 * open
+    if h < 1.8 {
+        let lid = Path.new()
+        face_curve(mut lid, pt(across - w / 36.0, v), pt(across, v + 0.13), pt(across + w / 36.0, v), way, true)
+        f.canvas.stroke(lid, 3.0, .Solid(who.ink))
+        return
+    }
+    let ball = face_oval(across, v, w, h, way)
+    f.canvas.fill(ball, .Solid(hex(0xffffff)))
+    let r = std.f32.min(4.3, h * 0.72)
+    f.canvas.fill(face_oval(across + act.look.x * (w - r) * 0.85 / 36.0, v + act.look.y * std.f32.max(0.0, h - r) * 0.8 / SKULL, r, r, way), .Solid(who.ink))
+    f.canvas.stroke(ball, 2.6, .Solid(who.ink))
+}
+
+priv fn brow(mut f: Frame, who: Actor, act: Act, s: f32, way: f32) {
+    let across = s * 0.42
+    if on_skull(across, -0.5, way, 1.0).1 < 0.1 { return }
+    let v = -0.5 - (act.face.lift * 6.0 + act.face.doubt * (if s > 0.0 { 6.0 } else { -3.0 })) / SKULL
+    let slope = act.face.brow * 5.5 / SKULL * s
+    let line = Path.new()
+    // Brows sit on top of any hair.
+    for i in 0..9u32 {
+        let t = i.to_f32() / 4.0 - 1.0
+        let (at, _) = on_skull(across + t * 0.28, v - slope * t - 0.07 * (1.0 - t * t), way, 1.05)
+        if i == 0 { line.move_to(at.x, at.y) } else { line.line_to(at.x, at.y) }
+    }
+    f.canvas.stroke(line, 4.4, .Solid(if who.hair is .Bald { who.ink } else { who.hair_color.mix(who.ink, 0.6) }))
+}
+
+priv fn nose(mut f: Frame, who: Actor, skin: Color, way: f32, sun: (f32, f32)) {
+    let (s, c) = std.f32.sin_cos(way)
+    if c < -0.05 { return }
+    let r = skull(0.2)
+    // The tip stands out from the face, and leans a little to the side that we see less of.
+    let lean: f32 = if s < 0.0 { -3.5 } else { 3.5 }
+    let bridge = pt(s * r, 1.0 + c * r * DIP)
+    let tip = pt(s * (r + 8.0) + lean * c, 9.0 + c * r * DIP)
+    let under = pt(s * (r - 1.0) - lean * 0.2 * c, 12.0 + c * r * DIP)
+    let p = Path.new()
+    p.move_to(bridge.x, bridge.y)
+    p.quad_to(tip.x + lean * 0.3, tip.y - 2.0, tip.x, tip.y)
+    p.quad_to(tip.x - lean * 0.2, tip.y + 3.5, under.x, under.y)
+    f.canvas.fill(p, round_paint(skin, 0.0, 0.0, 38.0, sun))
+    f.canvas.stroke(p, 3.0, .Solid(who.ink))
+}
+
+/// The space between two curves that share their corners.
+priv fn gap(w: f32, corner: f32, upper: f32, lower: f32, way: f32) -> Path {
+    let p = Path.new()
+    face_curve(mut p, pt(-w, corner), pt(0.0, upper), pt(w, corner), way, true)
+    face_curve(mut p, pt(w, corner), pt(0.0, lower), pt(-w, corner), way, false)
+    p.close()
+    p
+}
+
+/// The mouth between two curves that share their corners. Teeth and tongue fill parts of it, so they
+/// can never stick out.
+priv fn lips(mut f: Frame, who: Actor, act: Act, way: f32) {
+    let y: f32 = 0.53
+    if on_skull(0.0, y, way, 1.0).1 < -0.25 { return }
+    let gape = std.f32.max(act.mouth.open, act.face.gape * (1.0 - 0.5 * act.mouth.open))
+    let grit = act.face.grit * (1.0 - clamp01(act.mouth.open * 3.0))
+    let open = std.f32.max(gape, grit * 0.6)
+    let w = (9.0 + 8.0 * act.mouth.wide + 3.0 * std.f32.abs(act.face.smile)) / 33.0
+    let corner = y - act.face.smile * 4.5 / SKULL
+    let top = y + (act.face.smile * 5.0 - open * 4.0) / SKULL
+    let bottom = y + (act.face.smile * 5.0 + open * 30.0) / SKULL
+    if open < 0.07 {
+        let line = Path.new()
+        face_curve(mut line, pt(-w, corner), pt(0.0, top + 0.03), pt(w, corner), way, true)
+        f.canvas.stroke(line, 3.4, .Solid(who.ink))
+        return
+    }
+    let whole = gap(w, corner, top, bottom, way)
+    f.canvas.fill(whole, .Solid(hex(0x5a1622)))
+    if grit > 0.5 {
+        f.canvas.fill(whole, .Solid(hex(0xffffff)))
+        for i in 0..3u32 {
+            let u = (i.to_f32() - 1.0) * 0.5
+            // A quadratic curve reaches half the height of its middle point.
+            let bend = (1.0 - u * u) * 0.5
+            let (a, facing) = on_skull(u * w, corner + (top - corner) * bend, way, 1.0)
+            let (b, _) = on_skull(u * w, corner + (bottom - corner) * bend, way, 1.0)
+            if facing < 0.05 { continue }
+            let bar = Path.new()
+            bar.move_to(a.x, a.y)
+            bar.line_to(b.x, b.y)
+            f.canvas.stroke(bar, 2.0, .Solid(who.ink))
+        }
+    } else {
+        f.canvas.fill(gap(w, corner, lerp(top, bottom, 0.66), bottom, way), .Solid(hex(0xe0606c)))
+        f.canvas.fill(gap(w, corner, top, lerp(top, bottom, 0.26), way), .Solid(hex(0xffffff)))
+    }
+    f.canvas.stroke(whole, 3.2, .Solid(who.ink))
+}

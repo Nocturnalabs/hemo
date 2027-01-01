@@ -1,0 +1,154 @@
+/// Lung: what stands in a world. Things are sorted from far to near, so the near ones cover the rest.
+namespace hemo
+
+@derive(Copy)
+pub enum Form {
+    /// A character. `Act.turn` is a direction in the world, so the camera can walk around them.
+    Person { who: Actor, act: Act }
+    Ball { color: Color }
+    /// A block that stands on its bottom.
+    Block { color: Color, w: f32, d: f32, turn: f32 }
+    /// A round post or cone: as wide as `bottom` and `top`, measured from the middle.
+    Post { color: Color, bottom: f32, top: f32 }
+}
+
+/// One thing in a world. `at` is the middle of its bottom, or of a whole ball.
+@derive(Copy)
+pub struct Thing { pub at: Spot, pub size: f32, pub form: Form }
+
+/// Someone `height` tall who stands at `at`.
+pub fn Thing.person(at: Spot, height: f32, who: Actor, act: Act) -> Thing { Thing { at, size: height, form: .Person { who, act } } }
+pub fn Thing.ball(at: Spot, r: f32, color: Color) -> Thing { Thing { at, size: r, form: .Ball { color } } }
+/// A block `w` wide, `h` high and `d` deep, turned by `turn` degrees.
+pub fn Thing.block(at: Spot, w: f32, h: f32, d: f32, turn: f32, color: Color) -> Thing { Thing { at, size: h, form: .Block { color, w, d, turn } } }
+pub fn Thing.post(at: Spot, bottom: f32, top: f32, h: f32, color: Color) -> Thing { Thing { at, size: h, form: .Post { color, bottom, top } } }
+
+/// How bright and dark the shadows on the ground are, and the color of every outline.
+priv const NIGHT: Color = Color { r: 0.09, g: 0.07, b: 0.13 }
+
+/// Draws `things` with their shadows, seen through `v`.
+pub fn Frame.world(mut f: Frame, v: View, things: [Thing]) {
+    for t in things { cast(mut f, v, t) }
+    let order: Vec<(i64, u64)> = []
+    for i in 0..things.len() {
+        let t = things[i]
+        // Compare middles, so that a ball on a post is not hidden by it.
+        let middle = if t.form is .Ball { .. } { t.at } else { spot(t.at.x, t.at.y + t.size / 2.0, t.at.z) }
+        order.push(((turned(v, middle).z * 10000.0).to_i64(), i))
+    }
+    order.sort()
+    for (_, i) in order {
+        let t = things[i]
+        match t.form {
+            .Person { who, act } => person(mut f, v, t, who, act)
+            .Ball { color } => ball(mut f, v, t, color)
+            .Block { color, w, d, turn } => block(mut f, v, t, color, w, d, turn)
+            .Post { color, bottom, top } => post(mut f, v, t, color, bottom, top)
+        }
+    }
+}
+
+/// A shadow on the ground that points away from the sun.
+priv fn cast(mut f: Frame, v: View, t: Thing) {
+    let (s, c) = wheel(v.sun)
+    let (from, to, r0, r1) = match t.form {
+        .Person { .. } => (t.at.y, t.at.y + t.size * 0.85, t.size * 0.13, t.size * 0.17)
+        .Ball { .. } => (std.f32.max(t.at.y - t.size, 0.0), t.at.y + t.size * 0.4, t.size * 0.9, t.size * 0.9)
+        .Block { w, d, .. } => (t.at.y, t.at.y + t.size, std.f32.min(w, d) * 0.5, std.f32.min(w, d) * 0.5)
+        .Post { bottom, top, .. } => (t.at.y, t.at.y + t.size, bottom, std.f32.max(top, 0.01))
+    }
+    let long: f32 = 0.75
+    let points: Vec<Spot> = []
+    for i in 0..32u32 {
+        // Half a circle at the far end, and the other half at the feet.
+        let (a, b) = std.f32.sin_cos(i.to_f32() * 6.2831855 / 31.0)
+        let along = a * -s + b * -c
+        let (up, r) = if along > 0.0 { (to, r1) } else { (from, r0) }
+        points.push(spot(t.at.x - s * up * long + a * r, 0.0, t.at.z - c * up * long + b * r))
+    }
+    f.sheet(v, points, .Solid(NIGHT.fade(0.17)))
+}
+
+/// Where the sun is, as the camera sees it.
+priv fn View.light(v: View) -> (f32, f32) { wheel(v.sun - v.yaw) }
+
+priv fn person(mut f: Frame, v: View, t: Thing, who: Actor, act: Act) {
+    let .Some(s) = f.see(v, t.at) else { return }
+    let seen = act
+    // Someone at the edge of the picture is seen a little from the side.
+    let aside = std.f32.atan2(s.x - f.w / 2.0, f.h / v.tall * v.away) * 57.29578
+    seen.turn = act.turn - v.yaw - aside
+    seen.sun = v.sun - v.yaw
+    seen.walked = act.walked * s.scale
+    seen.jump = act.jump * s.scale
+    f.actor(who, s.x, s.y, t.size * s.scale, seen)
+}
+
+priv fn edge(mut f: Frame, path: Path, scale: f32) { f.canvas.stroke(path, std.f32.max(scale * 0.03, 1.5), .Solid(NIGHT)) }
+
+priv fn ball(mut f: Frame, v: View, t: Thing, color: Color) {
+    let .Some(s) = f.see(v, t.at) else { return }
+    let r = t.size * s.scale
+    let shape = oval(s.x, s.y, r, r)
+    f.canvas.fill(shape, round_paint(color, s.x, s.y, r, v.light()))
+    edge(mut f, shape, s.scale)
+}
+
+priv fn post(mut f: Frame, v: View, t: Thing, color: Color, bottom: f32, top: f32) {
+    let .Some(a) = f.see(v, t.at) else { return }
+    let .Some(b) = f.see(v, spot(t.at.x, t.at.y + t.size, t.at.z)) else { return }
+    let tip = std.f32.sin(v.pitch * 0.017453293)
+    let low = Round { x: a.x, y: a.y, rx: bottom * a.scale, ry: bottom * a.scale * std.f32.abs(tip) }
+    let high = Round { x: b.x, y: b.y, rx: top * b.scale, ry: top * b.scale * std.f32.abs(tip) }
+    let shape = hull([low, high])
+    let (side, front) = v.light()
+    let r = std.f32.max(low.rx, high.rx)
+    let bright = a.x + side * r * 0.6
+    // Dark where the curve turns away from the sun.
+    let dim = 0.3 * clamp01(0.5 - front * 0.5)
+    f.canvas.fill(shape, .Linear { from: pt(bright, 0.0), to: pt(bright - (if side < 0.0 { -1.0 } else { 1.0 }) * r * 1.9, 0.0), a: shade(shine(color, 0.1), dim), b: shade(color, 0.4) })
+    edge(mut f, shape, a.scale)
+    if tip > 0.02 && top > 0.01 {
+        let lid = hull([high])
+        f.canvas.fill(lid, .Solid(shine(color, 0.2)))
+        edge(mut f, lid, a.scale)
+    }
+}
+
+priv fn block(mut f: Frame, v: View, t: Thing, color: Color, w: f32, d: f32, turn: f32) {
+    let (s, c) = wheel(turn)
+    let (ls, lc) = wheel(v.sun)
+    let corners: Vec<Spot> = []
+    for (a, b) in [(-0.5f32, 0.5f32), (0.5, 0.5), (0.5, -0.5), (-0.5, -0.5)] {
+        corners.push(spot(t.at.x + a * w * c + b * d * s, t.at.y, t.at.z - a * w * s + b * d * c))
+    }
+    let (es, ec) = wheel(v.yaw)
+    let (ps, pc) = wheel(v.pitch)
+    let eye = spot(v.at.x + es * pc * v.away, v.at.y + ps * v.away, v.at.z + ec * pc * v.away)
+    for i in 0..4u64 {
+        let a = corners[i]
+        let b = corners[(i + 1) % 4]
+        // The way a side faces: front, right, back, left.
+        let n = match i { 0 => (s, c), 1 => (c, -s), 2 => (-s, -c), _ => (-c, s) }
+        if (eye.x - a.x) * n.0 + (eye.z - a.z) * n.1 <= 0.0 { continue }
+        let lit = n.0 * ls + n.1 * lc
+        face(mut f, v, [a, b, spot(b.x, t.at.y + t.size, b.z), spot(a.x, t.at.y + t.size, a.z)], shade(color, 0.3 - 0.28 * lit))
+    }
+    if eye.y > t.at.y + t.size {
+        let lid: Vec<Spot> = []
+        for p in corners { lid.push(spot(p.x, t.at.y + t.size, p.z)) }
+        face(mut f, v, lid, shine(color, 0.18))
+    }
+}
+
+priv fn face(mut f: Frame, v: View, points: [Spot], color: Color) {
+    f.sheet(v, points, .Solid(color))
+    let line = Path.new()
+    let scale: f32 = 0.0
+    for i in 0..points.len() + 1 {
+        let .Some(s) = f.see(v, points[i % points.len()]) else { return }
+        if i == 0 { line.move_to(s.x, s.y) } else { line.line_to(s.x, s.y) }
+        scale = std.f32.max(scale, s.scale)
+    }
+    edge(mut f, line, scale)
+}

@@ -1,0 +1,67 @@
+namespace hemo
+
+/// Draws nothing; its frame is only asked where things are.
+@derive(Copy)
+priv struct Yard { view: View, things: bool }
+
+impl Film for Yard {
+    fn reel(film: Yard) -> Reel { Reel { w: 200, h: 200, frames: 1 } }
+    fn draw(film: Yard, mut f: Frame) {
+        f.canvas.clear(hex(0xffffff))
+        let v = film.view
+        if film.things {
+            // Red stands in front of blue while the camera is in front.
+            f.world(v, [Thing.ball(spot(0.0, 1.0, 1.0), 0.5, hex(0xff0000)), Thing.ball(spot(0.0, 1.0, -1.0), 0.5, hex(0x0000ff))])
+            return
+        }
+        // Green where all is as it should be.
+        let fine = true
+        let .Some(middle) = f.see(v, v.at) else { return }
+        fine = fine && std.f32.abs(middle.x - 100.0) < 0.01 && std.f32.abs(middle.y - 100.0) < 0.01
+        fine = fine && std.f32.abs(middle.scale - 200.0 / v.tall) < 0.01
+        // The point nearest to the camera looks bigger, and what is behind the camera is not seen.
+        let (s, c) = wheel(v.yaw)
+        let .Some(near) = f.see(v, spot(s, v.at.y, c)) else { return }
+        let .Some(far) = f.see(v, spot(-s, v.at.y, -c)) else { return }
+        fine = fine && near.scale > middle.scale && far.scale < middle.scale && near.y > far.y
+        fine = fine && f.see(v, spot(s * 50.0, 1.0, c * 50.0)) is .None
+        // The direction of a place in the picture leads back to that place.
+        let .Some(back) = f.toward(v, f.bearing(v, 40.0)) else { return }
+        fine = fine && std.f32.abs(back - 40.0) < 0.1 && f.toward(v, v.yaw) is .None
+        // Something very far away stands on the horizon, in its own direction.
+        let (ts, tc) = wheel(f.bearing(v, 150.0))
+        let .Some(hill) = f.see(v, spot(ts * 90000.0, 0.0, tc * 90000.0)) else { return }
+        fine = fine && std.f32.abs(hill.x - 150.0) < 1.0 && std.f32.abs(hill.y - f.horizon(v)) < 3.0
+        if fine { f.canvas.clear(hex(0x00ff00)) }
+    }
+}
+
+priv fn middle_of(film: Yard, voice: Voice, album: Shared<Album>) -> (u8, u8, u8) needs { std.sys.Fs } fails { RenderError } {
+    let px = render_frame(film, film.reel(), voice, album, 0, 1)?
+    let at = (100 * 200 + 100) * 4
+    (px[at], px[at + 1], px[at + 2])
+}
+
+test "a view keeps its point in the middle from every side" {
+    provide { std.sys.Host } {
+        let voice = Voice.load()?
+        let album = Shared.new(Album.new())
+        defer Shared.release(move album)
+        for i in 0..12u32 {
+            let view = View { at: spot(0.0, 1.0, 0.0), yaw: i.to_f32() * 33.0 - 30.0, pitch: 12.0 }
+            assert middle_of(Yard { view, things: false }, voice, album)? == (0, 255, 0)
+        }
+    }
+}
+
+test "near things cover far ones, also after half a turn" {
+    provide { std.sys.Host } {
+        let voice = Voice.load()?
+        let album = Shared.new(Album.new())
+        defer Shared.release(move album)
+        let front = middle_of(Yard { view: View { at: spot(0.0, 1.0, 0.0), pitch: 0.0 }, things: true }, voice, album)?
+        let back = middle_of(Yard { view: View { at: spot(0.0, 1.0, 0.0), yaw: 180.0, pitch: 0.0 }, things: true }, voice, album)?
+        assert front.0 > 120 && front.2 < 90
+        assert back.2 > 90 && back.0 < 90
+    }
+}

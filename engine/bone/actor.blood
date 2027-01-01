@@ -1,4 +1,5 @@
-/// Bone: characters with joints. They are flat drawings with thick outlines that turn, walk and talk.
+/// Bone: characters with joints. Every part has a place in space, so they can be seen from all sides,
+/// and is drawn with a thick outline and soft shading.
 namespace hemo
 
 @derive(Copy, Eq)
@@ -24,8 +25,10 @@ pub struct Act {
     pub face: Face = Face {}
     pub mouth: Mouth = Mouth {}
     pub hands: Hands = Hands {}
-    /// Where the head and body turn: -1 is left, 0 is toward us, 1 is right.
-    pub turn: f32 = 0.35
+    /// Degrees that the character has turned: 0 faces us, 90 faces right, 180 faces away, 270 or -90 left.
+    pub turn: f32 = 25.0
+    /// Degrees that the head turns on top of that.
+    pub head: f32 = 0.0
     /// Where the eyes look, from -1 to 1 each way.
     pub look: Pt = Pt { x: 0.0, y: 0.0 }
     /// Degrees that the body leans to the right, and that the head tilts on top of that.
@@ -42,18 +45,30 @@ pub struct Act {
     /// Colors the face: 1 is fully `flush_color`.
     pub flush: f32 = 0.0
     pub flush_color: Color = Color { r: 0.86, g: 0.2, b: 0.18 }
+    /// Where the light comes from, in degrees like `turn`.
+    pub sun: f32 = -40.0
 }
 
-// A character is drawn 200 units tall, with its feet on y = 0.
+// A character is drawn 200 units tall, with its feet on y = 0. In here, y points down.
 priv const TALL: f32 = 200.0
 priv const HIP: f32 = -56.0
 priv const SHOULDER: f32 = -106.0
 priv const HEAD: f32 = -150.0
-priv const HEAD_W: f32 = 38.0
-priv const HEAD_H: f32 = 36.0
 priv const ARM: f32 = 56.0
 priv const STEP: f32 = 46.0
 priv const LINE: f32 = 3.6
+/// How far down the picture one unit toward us is. We look at people from slightly above.
+priv const DIP: f32 = 0.12
+
+/// Sine and cosine of degrees.
+priv fn wheel(degrees: f32) -> (f32, f32) { std.f32.sin_cos(degrees * 0.017453293) }
+
+/// Turns a point of the body, and returns where we see it and how far toward us it is.
+priv fn seen(p: Spot, way: (f32, f32)) -> (Pt, f32) {
+    let (s, c) = way
+    let z = p.z * c - p.x * s
+    (pt(p.x * c + p.z * s, p.y + z * DIP), z)
+}
 
 /// Where one foot is after `steps` steps, from the hip: forward and up. It stays put on the ground
 /// for half the cycle and swings forward for the other half.
@@ -71,303 +86,182 @@ pub fn Frame.actor(mut f: Frame, who: Actor, x: f32, y: f32, height: f32, act: A
     let size = height / TALL
     let steps = act.walked / size / STEP
     let walk = clamp01(act.walking)
-    let side: f32 = if act.turn < 0.0 { -1.0 } else { 1.0 }
     let breath = std.f32.sin(seconds * 2.2 + who.seed.to_f32() * 1.7)
     // The body is lowest when both feet touch the ground.
     let bob = walk * (4.0 * std.f32.abs(std.f32.sin(steps * 3.1415927)) - 2.0)
     let flat = act.squash
+    let way = wheel(act.turn)
+    let sun = wheel(act.sun)
     f.group(Pose { x, y, scale: size }) { mut g =>
         let jump = std.f32.max(act.jump, 0.0) / size
         let near = 1.0 / (1.0 + jump / 60.0)
-        g.canvas.fill(oval(0.0, 1.0, 44.0 * near, 6.0 * near), .Solid(who.ink.fade(0.2)))
+        g.canvas.fill(oval(0.0, 1.0, 44.0 * near, 7.0 * near), .Solid(who.ink.fade(0.22)))
         let hip = HIP * (1.0 - flat * 0.5) - bob - jump
         // The leg on the far side goes first.
-        for far in [true, false] {
-            let out = (if far { -side } else { side }) * 11.0 * (1.0 - 0.45 * std.f32.abs(act.turn))
-            let foot = foot_at(steps + (if far { 1.0 } else { 0.0 }))
-            let fx = out * 1.15 * (1.0 - walk) + foot.x * side * walk
-            let fy = -5.0 - foot.y * walk - jump
-            let knee = pt((out + fx) / 2.0 + side * (2.0 + 9.0 * walk * foot.y / 15.0) + side * flat * 16.0, (hip + fy) / 2.0)
-            leg(mut g, who, pt(out, hip - 4.0), knee, pt(fx, fy), side, act.turn)
+        let first: f32 = if way.0 > 0.0 { 1.0 } else { -1.0 }
+        for side in [first, -first] {
+            let foot = foot_at(steps + (if side > 0.0 { 1.0 } else { 0.0 }))
+            let sole = spot(side * lerp(12.5, 9.0, walk), -5.0 - foot.y * walk - jump, foot.x * walk)
+            let top = spot(side * 11.0, hip - 4.0, 0.0)
+            let knee = spot((top.x + sole.x) / 2.0 + side * flat * 12.0, (top.y + sole.y) / 2.0, sole.z / 2.0 + 2.0 + walk * (3.0 + foot.y * 0.7) + flat * 10.0)
+            leg(mut g, who, top, knee, sole, way, sun)
         }
         g.group(Pose { y: hip, rotate: act.lean }) { mut b =>
             // From here on, y = 0 is the hip.
             let rise = (SHOULDER - HIP) * (1.0 - flat * 0.45) - breath * 0.8
             let wide = 1.0 + flat * 0.3
             let swing = 0.55 * walk * std.f32.sin(steps * 3.1415927 + 1.5707964)
-            // Seen from the side, the arms swing past the body.
-            let loose = 1.0 - 0.8 * walk * std.f32.abs(act.turn)
-            let near_left = act.turn > 0.0
-            let apart = 19.0 * (1.0 - 0.4 * std.f32.abs(act.turn)) * wide
-            let left = pt(-apart, rise + 9.0)
-            let right = pt(apart, rise + 9.0)
-            let left_hand = pt(act.hands.left.x * loose - swing, act.hands.left.y - 0.12 * std.f32.abs(swing))
-            let right_hand = pt(act.hands.right.x * loose + swing, act.hands.right.y - 0.12 * std.f32.abs(swing))
-            // The far arm is behind the body, unless it reaches across it.
-            let left_back = !near_left && act.hands.left.x < 0.2
-            let right_back = near_left && act.hands.right.x > -0.2 && act.hands.right.y > 0.3
-            if left_back { arm(mut b, who, left, left_hand, act.hands.left_bend) }
-            if right_back { arm(mut b, who, right, right_hand, -act.hands.right_bend) }
-            limb(mut b, pt(0.0, rise + 4.0), pt(act.turn * 1.5, rise - 4.0), pt(act.turn * 3.0, rise - 12.0), 13.0, who.skin.mix(act.flush_color, clamp01(act.flush)), who.ink)
-            torso(mut b, who, rise, wide, act.turn)
-            b.group(Pose { x: act.turn * 3.0, y: rise + (HEAD - SHOULDER) - breath * 0.5, rotate: act.tilt }) { mut h => head(mut h, who, act, seconds) }
-            if !left_back { arm(mut b, who, left, left_hand, act.hands.left_bend) }
-            if !right_back { arm(mut b, who, right, right_hand, -act.hands.right_bend) }
+            let left = bend_arm(-1.0, rise, wide, act.hands.left, act.hands.left_bend, -swing, walk)
+            let right = bend_arm(1.0, rise, wide, act.hands.right, act.hands.right_bend, swing, walk)
+            let far = if left.depth(way) < right.depth(way) { [left, right] } else { [right, left] }
+            // An arm is behind the body, before it, or even before the head, as when it holds the chin.
+            for a in far { if a.depth(way) < -4.0 { arm(mut b, who, a, way, sun) } }
+            let skin = who.skin.mix(act.flush_color, clamp01(act.flush))
+            inked(mut b, hull([Round { x: 0.0, y: rise + 4.0, rx: 7.5, ry: 3.0 }, Round { x: 0.0, y: rise - 12.0, rx: 7.5, ry: 3.0 }]), .Solid(shade(skin, 0.25)), who.ink)
+            torso(mut b, who, rise, wide, way, sun)
+            for a in far { if a.depth(way) >= -4.0 && !a.covers(way) { arm(mut b, who, a, way, sun) } }
+            b.group(Pose { y: rise + (HEAD - SHOULDER) - breath * 0.5, rotate: act.tilt }) { mut h => head(mut h, who, act, seconds, sun) }
+            for a in far { if a.covers(way) { arm(mut b, who, a, way, sun) } }
         }
     }
 }
 
-priv fn oval(x: f32, y: f32, rx: f32, ry: f32) -> Path {
-    let k: f32 = 0.5522848
+priv fn oval(x: f32, y: f32, rx: f32, ry: f32) -> Path { hull([Round { x, y, rx, ry }]) }
+
+/// An ellipse that a part of a body looks like from here.
+@derive(Copy)
+priv struct Round { x: f32, y: f32, rx: f32, ry: f32 }
+
+/// The outline of a skin stretched around `rounds`. In every direction, it is as far out as the
+/// farthest of them.
+priv fn hull(rounds: [Round]) -> Path {
     let p = Path.new()
-    p.move_to(x + rx, y)
-    p.cubic_to(x + rx, y + ry * k, x + rx * k, y + ry, x, y + ry)
-    p.cubic_to(x - rx * k, y + ry, x - rx, y + ry * k, x - rx, y)
-    p.cubic_to(x - rx, y - ry * k, x - rx * k, y - ry, x, y - ry)
-    p.cubic_to(x + rx * k, y - ry, x + rx, y - ry * k, x + rx, y)
+    for i in 0..56u32 {
+        let (s, c) = std.f32.sin_cos(i.to_f32() * 6.2831855 / 56.0)
+        let best = -1000000.0f32
+        let at = pt(0.0, 0.0)
+        for r in rounds {
+            let reach = std.f32.hypot(r.rx * c, r.ry * s)
+            let far = r.x * c + r.y * s + reach
+            if far > best {
+                best = far
+                let d = std.f32.max(reach, 0.0001)
+                at = pt(r.x + r.rx * r.rx * c / d, r.y + r.ry * r.ry * s / d)
+            }
+        }
+        if i == 0 { p.move_to(at.x, at.y) } else { p.line_to(at.x, at.y) }
+    }
     p.close()
     p
+}
+
+/// A darker, cooler version of a color. Mixing in black would look dirty.
+priv fn shade(c: Color, much: f32) -> Color { Color { r: c.r * (1.0 - 0.62 * much), g: c.g * (1.0 - 0.85 * much), b: c.b * (1.0 - 0.5 * much), a: c.a } }
+priv fn shine(c: Color, much: f32) -> Color { Color { a: c.a, ..c.mix(Color { r: 1.0, g: 0.97, b: 0.86 }, much) } }
+
+/// The paint of something round: bright where it faces the sun and dark on the other side.
+priv fn round_paint(c: Color, x: f32, y: f32, r: f32, sun: (f32, f32)) -> Paint {
+    let (s, front) = sun
+    // With the sun behind it, we look at the dark side.
+    let back = clamp01(0.5 - front * 0.5)
+    .Radial { center: pt(x + s * r * 0.55, y - r * 0.5), radius: r * 1.9, a: shine(c, 0.16 * (1.0 - back)).mix(shade(c, 0.12), back * 0.6), b: shade(c, 0.36 + 0.12 * back) }
 }
 
 /// Fills a shape and draws its outline over the edge.
-priv fn inked(mut f: Frame, path: Path, color: Color, ink: Color) {
-    f.canvas.fill(path, .Solid(color))
+priv fn inked(mut f: Frame, path: Path, paint: Paint, ink: Color) {
+    f.canvas.fill(path, paint)
     f.canvas.stroke(path, LINE, .Solid(ink))
 }
 
-/// A bendy limb from `a` to `c` that passes through `b`.
-priv fn limb(mut f: Frame, a: Pt, b: Pt, c: Pt, width: f32, color: Color, ink: Color) {
+/// A bendy, round limb from `a` to `c` that passes through `b`.
+priv fn limb(mut f: Frame, a: Pt, b: Pt, c: Pt, width: f32, color: Color, ink: Color, sun: (f32, f32)) {
+    f.canvas.stroke(bow(a, b, c, pt(0.0, 0.0)), width + LINE * 2.0, .Solid(ink))
+    f.canvas.stroke(bow(a, b, c, pt(0.0, 0.0)), width, .Solid(shade(color, 0.36)))
+    let back = clamp01(0.5 - sun.1 * 0.5)
+    let off = pt(sun.0 * width * 0.13, -width * 0.1)
+    f.canvas.stroke(bow(a, b, c, off), width * 0.72, .Solid(shade(color, 0.12 * back)))
+    f.canvas.stroke(bow(a, b, c, pt(off.x * 1.9, off.y * 1.9)), width * 0.24, .Solid(shine(color, 0.13 * (1.0 - back))))
+}
+
+priv fn bow(a: Pt, b: Pt, c: Pt, by: Pt) -> Path {
     let p = Path.new()
-    p.move_to(a.x, a.y)
-    p.quad_to(2.0 * b.x - (a.x + c.x) / 2.0, 2.0 * b.y - (a.y + c.y) / 2.0, c.x, c.y)
-    f.canvas.stroke(p, width + LINE * 2.0, .Solid(ink))
-    f.canvas.stroke(p, width, .Solid(color))
-}
-
-priv fn leg(mut f: Frame, who: Actor, hip: Pt, knee: Pt, foot: Pt, side: f32, turn: f32) {
-    limb(mut f, hip, knee, pt(foot.x, foot.y - 5.0), 11.0, who.pants, who.ink)
-    let toe = 13.0 + 7.0 * std.f32.abs(turn)
-    let shoe = Path.new()
-    shoe.move_to(foot.x - side * 9.0, foot.y + 5.0)
-    shoe.quad_to(foot.x - side * 10.0, foot.y - 7.0, foot.x + side * 1.0, foot.y - 7.0)
-    shoe.quad_to(foot.x + side * toe, foot.y - 5.0, foot.x + side * toe, foot.y + 5.0)
-    shoe.close()
-    inked(mut f, shoe, who.shoes, who.ink)
-}
-
-priv fn arm(mut f: Frame, who: Actor, shoulder: Pt, hand: Pt, bend: f32) {
-    let long = std.f32.hypot(hand.x, hand.y)
-    let keep = if long > 1.0 { 1.0 / long } else { 1.0 }
-    let dx = hand.x * keep * ARM
-    let dy = hand.y * keep * ARM
-    let reach = std.f32.max(std.f32.hypot(dx, dy), 1.0)
-    // Two equal halves of an arm leave this much room for the elbow.
-    let room = std.f32.sqrt(std.f32.max(0.0, ARM * ARM - reach * reach)) / 2.0 * bend
-    let elbow = pt(shoulder.x + dx / 2.0 - dy / reach * room, shoulder.y + dy / 2.0 + dx / reach * room)
-    let end = pt(shoulder.x + dx, shoulder.y + dy)
-    limb(mut f, shoulder, elbow, end, 10.0, who.shirt, who.ink)
-    inked(mut f, oval(end.x, end.y, 7.6, 7.6), who.skin, who.ink)
-}
-
-priv fn torso(mut f: Frame, who: Actor, rise: f32, wide: f32, turn: f32) {
-    let thin = 1.0 - 0.18 * std.f32.abs(turn)
-    let top = 19.0 * wide * thin
-    let low = 25.0 * wide * thin
-    let p = Path.new()
-    p.move_to(-low, 2.0)
-    p.cubic_to(-low - 3.0, rise * 0.5, -top - 3.0, rise, -top * 0.5, rise - 2.0)
-    p.line_to(top * 0.5, rise - 2.0)
-    p.cubic_to(top + 3.0, rise, low + 3.0, rise * 0.5, low, 2.0)
-    p.quad_to(0.0, 11.0, -low, 2.0)
-    p.close()
-    inked(mut f, p, who.shirt, who.ink)
-    // A zip that follows the turn shows which way the body faces.
-    let zip = Path.new()
-    zip.move_to(turn * 9.0, rise + 12.0)
-    zip.quad_to(turn * 17.0, rise * 0.45, turn * 13.0, 5.0)
-    f.canvas.stroke(zip, 2.4, .Solid(who.ink.fade(0.55)))
-}
-
-/// A point on the head's front, `across` and `down` from -1 to 1, after the head turned. The last
-/// number is how much it faces us.
-priv fn on_head(across: f32, down: f32, turn: f32) -> (f32, f32, f32) {
-    let angle = across * 1.1 + turn * 0.62
-    let (s, c) = std.f32.sin_cos(angle)
-    let round = std.f32.sqrt(std.f32.max(0.0, 1.0 - down * down * 0.6))
-    (s * HEAD_W * 0.92 * round, down * HEAD_H, c)
-}
-
-priv fn head(mut f: Frame, who: Actor, act: Act, seconds: f32) {
-    let skin = who.skin.mix(act.flush_color, clamp01(act.flush))
-    let turn = act.turn
-    if who.hair is .Bob {
-        let back = Path.new()
-        back.move_to(-45.0, 24.0)
-        back.cubic_to(-52.0, -20.0, -36.0, -47.0, 0.0, -47.0)
-        back.cubic_to(36.0, -47.0, 52.0, -20.0, 45.0, 24.0)
-        back.quad_to(0.0, 34.0, -45.0, 24.0)
-        back.close()
-        inked(mut f, back, who.hair_color, who.ink)
-    }
-    for s in [-1.0f32, 1.0] {
-        let (x, y, _) = on_head(s * 1.43, 0.1, turn * 1.3)
-        // The ear on the far side goes out of sight.
-        if s * turn < 0.55 && !(who.hair is .Bob) { inked(mut f, oval(x * 1.03, y, 7.0, 8.5), skin, who.ink) }
-    }
-    let skull = Path.new()
-    skull.move_to(-HEAD_W, 2.0)
-    skull.cubic_to(-HEAD_W - 1.0, -24.0, -24.0, -HEAD_H, turn * 2.0, -HEAD_H)
-    skull.cubic_to(24.0, -HEAD_H, HEAD_W + 1.0, -24.0, HEAD_W, 2.0)
-    skull.cubic_to(HEAD_W - 1.0, 27.0, 20.0, HEAD_H, turn * 5.0, HEAD_H)
-    skull.cubic_to(-20.0, HEAD_H, -HEAD_W + 1.0, 27.0, -HEAD_W, 2.0)
-    skull.close()
-    inked(mut f, skull, skin, who.ink)
-    let open = clamp01(blink(seconds, who.seed)) * act.face.eyes
-    for s in [-1.0f32, 1.0] { eye(mut f, who, act, s, open) }
-    let (nx, ny, _) = on_head(0.0, 0.2, turn * 1.25)
-    let nose = Path.new()
-    let ns: f32 = if turn < 0.0 { -1.0 } else { 1.0 }
-    nose.move_to(nx - ns * 1.0, ny - 6.0)
-    nose.quad_to(nx + ns * 8.0, ny + 1.0, nx - ns * 1.0, ny + 3.0)
-    f.canvas.stroke(nose, 3.0, .Solid(who.ink))
-    lips(mut f, who, act)
-    hair(mut f, who, turn)
-    for s in [-1.0f32, 1.0] { brow(mut f, who, act, s) }
-}
-
-priv fn eye(mut f: Frame, who: Actor, act: Act, s: f32, open: f32) {
-    let (x, y, near) = on_head(s * 0.4, -0.1, act.turn)
-    if near < 0.15 { return }
-    let w = 9.4 * (0.35 + 0.65 * near)
-    let h = 10.5 * open
-    if h < 1.8 {
-        let lid = Path.new()
-        lid.move_to(x - w, y)
-        lid.quad_to(x, y + 4.0, x + w, y)
-        f.canvas.stroke(lid, 3.0, .Solid(who.ink))
-    } else {
-        let ball = oval(x, y, w, h)
-        f.canvas.fill(ball, .Solid(hex(0xffffff)))
-        let r = std.f32.min(4.3, h * 0.72)
-        let px = x + (act.look.x * 0.8 + act.turn * 0.25) * (w - r * 0.8)
-        let py = y + act.look.y * std.f32.max(0.0, h - r) * 0.8
-        f.canvas.fill(oval(px, py, r * (0.5 + 0.5 * near), r), .Solid(who.ink))
-        f.canvas.stroke(ball, 2.6, .Solid(who.ink))
-    }
-}
-
-priv fn brow(mut f: Frame, who: Actor, act: Act, s: f32) {
-    let (x, y, near) = on_head(s * 0.4, -0.1, act.turn)
-    if near < 0.15 { return }
-    let w = 9.4 * (0.35 + 0.65 * near)
-    let raise = y - 15.0 - act.face.lift * 6.0 - act.face.doubt * (if s > 0.0 { 6.0 } else { -3.0 })
-    let slope = act.face.brow * 5.5 * s
-    let line = Path.new()
-    line.move_to(x - w * 1.05, raise + slope)
-    line.quad_to(x, raise - 2.5, x + w * 1.05, raise - slope)
-    f.canvas.stroke(line, 4.4, .Solid(if who.hair is .Bald { who.ink } else { who.hair_color.mix(who.ink, 0.6) }))
-}
-
-/// The space between two curves that share their corners.
-priv fn gap(x: f32, w: f32, corner: f32, upper: f32, lower: f32) -> Path {
-    let p = Path.new()
-    p.move_to(x - w, corner)
-    p.quad_to(x, upper, x + w, corner)
-    p.quad_to(x, lower, x - w, corner)
-    p.close()
+    p.move_to(a.x + by.x, a.y + by.y)
+    p.quad_to(2.0 * b.x - (a.x + c.x) / 2.0 + by.x, 2.0 * b.y - (a.y + c.y) / 2.0 + by.y, c.x + by.x, c.y + by.y)
     p
 }
 
-/// The mouth between two curves that share their corners. Teeth and tongue fill parts of it, so they
-/// can never stick out.
-priv fn lips(mut f: Frame, who: Actor, act: Act) {
-    let (x, y, near) = on_head(0.0, 0.56, act.turn)
-    let gape = std.f32.max(act.mouth.open, act.face.gape * (1.0 - 0.5 * act.mouth.open))
-    let grit = act.face.grit * (1.0 - clamp01(act.mouth.open * 3.0))
-    let open = std.f32.max(gape, grit * 0.6)
-    let w = (9.0 + 8.0 * act.mouth.wide + 3.0 * std.f32.abs(act.face.smile)) * (0.45 + 0.55 * near)
-    let corner = y - act.face.smile * 4.5
-    let top = y + act.face.smile * 5.0 - open * 4.0
-    let bottom = y + act.face.smile * 5.0 + open * 34.0
-    if open < 0.07 {
-        let line = Path.new()
-        line.move_to(x - w, corner)
-        line.quad_to(x, top + 1.0, x + w, corner)
-        f.canvas.stroke(line, 3.4, .Solid(who.ink))
-        return
+priv fn leg(mut f: Frame, who: Actor, hip: Spot, knee: Spot, foot: Spot, way: (f32, f32), sun: (f32, f32)) {
+    limb(mut f, seen(hip, way).0, seen(knee, way).0, seen(spot(foot.x, foot.y - 5.0, foot.z), way).0, 11.0, who.pants, who.ink, sun)
+    let rounds: Vec<Round> = []
+    // A heel, an instep and a toe, each on a flat sole.
+    for (z, up, r) in [(-5.0f32, 6.0f32, 7.5f32), (2.0, 7.0, 8.2), (12.0, 3.0, 7.6)] {
+        let (at, _) = seen(spot(foot.x, foot.y, foot.z + z), way)
+        rounds.push(Round { x: at.x, y: at.y - up + 5.0, rx: r, ry: 5.0 })
+        rounds.push(Round { x: at.x, y: at.y + 4.5, rx: r, ry: 0.8 })
     }
-    f.canvas.fill(gap(x, w, corner, lerp(top, bottom, 0.0), lerp(top, bottom, 1.0)), .Solid(hex(0x5a1622)))
-    if grit > 0.5 {
-        f.canvas.fill(gap(x, w, corner, lerp(top, bottom, 0.0), lerp(top, bottom, 1.0)), .Solid(hex(0xffffff)))
-        for i in 0..3u32 {
-            let u = (i.to_f32() - 1.0) * 0.5
-            let bar = Path.new()
-            // A quadratic curve reaches half the height of its middle point.
-            let bend = (1.0 - u * u) * 0.5
-            bar.move_to(x + u * w, corner + (top - corner) * bend)
-            bar.line_to(x + u * w, corner + (bottom - corner) * bend)
-            f.canvas.stroke(bar, 2.0, .Solid(who.ink))
-        }
-    } else {
-        f.canvas.fill(gap(x, w, corner, lerp(top, bottom, 0.66), lerp(top, bottom, 1.0)), .Solid(hex(0xe0606c)))
-        f.canvas.fill(gap(x, w, corner, lerp(top, bottom, 0.0), lerp(top, bottom, 0.26)), .Solid(hex(0xffffff)))
-    }
-    f.canvas.stroke(gap(x, w, corner, lerp(top, bottom, 0.0), lerp(top, bottom, 1.0)), 3.2, .Solid(who.ink))
+    let (middle, _) = seen(spot(foot.x, foot.y, foot.z + 3.0), way)
+    inked(mut f, hull(rounds), round_paint(who.shoes, middle.x, middle.y - 2.0, 12.0, sun), who.ink)
 }
 
-priv fn hair(mut f: Frame, who: Actor, turn: f32) {
-    let p = Path.new()
-    let t = turn * 9.0
-    match who.hair {
-        .Bald => return
-        .Tuft => {
-            p.move_to(-37.0, -12.0)
-            p.cubic_to(-42.0, -44.0, -12.0, -50.0, 2.0 - t, -44.0)
-            p.quad_to(4.0 + t, -58.0, 20.0 + t, -52.0)
-            p.quad_to(14.0 + t, -46.0, 20.0, -42.0)
-            p.cubic_to(36.0, -36.0, 40.0, -22.0, 37.0, -12.0)
-            p.quad_to(30.0 + t * 0.4, -25.0, 14.0 + t, -27.0)
-            p.quad_to(-8.0 + t, -20.0, -22.0 + t, -27.0)
-            p.quad_to(-32.0, -24.0, -37.0, -12.0)
-        }
-        .Curls => {
-            p.move_to(-38.0, -10.0)
-            p.cubic_to(-54.0, -16.0, -50.0, -34.0, -38.0, -34.0)
-            p.cubic_to(-40.0, -52.0, -20.0, -56.0, -13.0, -47.0)
-            p.cubic_to(-6.0, -62.0, 14.0, -60.0, 15.0, -47.0)
-            p.cubic_to(28.0, -55.0, 42.0, -46.0, 38.0, -33.0)
-            p.cubic_to(51.0, -32.0, 53.0, -16.0, 38.0, -10.0)
-            p.quad_to(34.0, -24.0, 20.0 + t, -22.0)
-            p.quad_to(10.0 + t, -30.0, t, -23.0)
-            p.quad_to(-10.0 + t, -30.0, -20.0 + t, -22.0)
-            p.quad_to(-34.0, -24.0, -38.0, -10.0)
-        }
-        .Bob => {
-            p.move_to(-41.0, 8.0)
-            p.cubic_to(-46.0, -30.0, -26.0, -45.0, 0.0, -45.0)
-            p.cubic_to(26.0, -45.0, 46.0, -30.0, 41.0, 8.0)
-            p.quad_to(36.0, -8.0, 32.0 + t * 0.6, -22.0)
-            p.quad_to(t * 1.4, -15.0, -32.0 + t * 0.6, -22.0)
-            p.quad_to(-36.0, -8.0, -41.0, 8.0)
-        }
-        .Beanie => {
-            p.move_to(-40.0, -14.0)
-            p.cubic_to(-42.0, -46.0, -20.0, -58.0, 0.0, -58.0)
-            p.cubic_to(20.0, -58.0, 42.0, -46.0, 40.0, -14.0)
-            p.quad_to(0.0, -24.0, -40.0, -14.0)
-        }
+/// An arm in space.
+@derive(Copy)
+priv struct Limb { from: Spot, by: Spot, to: Spot }
+
+/// Roughly how far toward us an arm is, compared to the middle of the body.
+priv fn Limb.depth(a: Limb, way: (f32, f32)) -> f32 { (seen(a.from, way).1 + 2.0 * seen(a.to, way).1 + seen(a.by, way).1) / 4.0 }
+
+/// Whether the hand is in front of the face.
+priv fn Limb.covers(a: Limb, way: (f32, f32)) -> bool { a.to.y < a.from.y && a.depth(way) > 6.0 }
+
+priv fn bend_arm(side: f32, rise: f32, wide: f32, hand: Spot, bend: f32, swing: f32, walk: f32) -> Limb {
+    let from = spot(side * 19.0 * wide, rise + 9.0, 0.0)
+    let want = spot(hand.x * (1.0 - 0.45 * walk), hand.y - 0.12 * std.f32.abs(swing), hand.z + swing)
+    let long = std.f32.sqrt(want.x * want.x + want.y * want.y + want.z * want.z)
+    let k = ARM / std.f32.max(long, 1.0)
+    let way = spot(want.x * k, want.y * k, want.z * k)
+    let reach = std.f32.max(std.f32.sqrt(way.x * way.x + way.y * way.y + way.z * way.z), 1.0)
+    // Two equal halves of an arm leave this much room for the elbow.
+    let room = std.f32.sqrt(std.f32.max(0.0, ARM * ARM - reach * reach)) / 2.0
+    // The elbow goes where the bend says, as far as that is square to the arm.
+    let out = clamp01((bend + 1.0) / 2.0)
+    let pole = mix_spot(mix_spot(spot(side * 0.25, 1.0, -0.15), spot(side, 0.15, -0.35), out), spot(side * 0.15, 0.1, -1.0), walk * 0.8)
+    let dot = (pole.x * way.x + pole.y * way.y + pole.z * way.z) / (reach * reach)
+    let sq = spot(pole.x - way.x * dot, pole.y - way.y * dot, pole.z - way.z * dot)
+    let n = room / std.f32.max(std.f32.sqrt(sq.x * sq.x + sq.y * sq.y + sq.z * sq.z), 0.05)
+    Limb {
+        from
+        by: spot(from.x + way.x / 2.0 + sq.x * n, from.y + way.y / 2.0 + sq.y * n, way.z / 2.0 + sq.z * n)
+        to: spot(from.x + way.x, from.y + way.y, way.z)
     }
-    p.close()
-    inked(mut f, p, who.hair_color, who.ink)
-    if who.hair is .Beanie {
-        let band = Path.new()
-        band.move_to(-41.0, -11.0)
-        band.quad_to(-42.0, -22.0, -39.0, -26.0)
-        band.quad_to(0.0, -37.0, 39.0, -26.0)
-        band.quad_to(42.0, -22.0, 41.0, -11.0)
-        band.quad_to(0.0, -22.0, -41.0, -11.0)
-        band.close()
-        inked(mut f, band, who.hair_color.mix(hex(0xffffff), 0.25), who.ink)
-        inked(mut f, oval(0.0, -60.0, 8.0, 8.0), who.hair_color.mix(hex(0xffffff), 0.25), who.ink)
+}
+
+priv fn arm(mut f: Frame, who: Actor, a: Limb, way: (f32, f32), sun: (f32, f32)) {
+    let (end, _) = seen(a.to, way)
+    limb(mut f, seen(a.from, way).0, seen(a.by, way).0, end, 10.0, who.shirt, who.ink, sun)
+    inked(mut f, oval(end.x, end.y, 7.8, 7.8), round_paint(who.skin, end.x, end.y, 7.8, sun), who.ink)
+}
+
+/// Half the width and half the depth of the chest at `u`, from 0 at the hip to 1 at the shoulders.
+priv fn chest(u: f32, wide: f32) -> (f32, f32) { (lerp(25.0, 17.0, u * u) * wide, lerp(17.0, 11.0, u * u) * wide) }
+
+priv fn torso(mut f: Frame, who: Actor, rise: f32, wide: f32, way: (f32, f32), sun: (f32, f32)) {
+    let rounds: Vec<Round> = []
+    for i in 0..5u32 {
+        let u = i.to_f32() / 4.0
+        let (w, d) = chest(u, wide)
+        rounds.push(Round { x: 0.0, y: lerp(3.0, rise + 4.0, u), rx: std.f32.hypot(w * way.1, d * way.0), ry: lerp(4.0, 6.0, u) })
+    }
+    inked(mut f, hull(rounds), round_paint(who.shirt, 0.0, rise * 0.55, 30.0 * wide, sun), who.ink)
+    // A zip in front and a seam behind show how far the body has turned.
+    for (front, width, strength) in [(1.0f32, 2.4f32, 0.6f32), (-1.0, 1.8, 0.3)] {
+        if way.1 * front < 0.08 { continue }
+        let line = Path.new()
+        for i in 0..7u32 {
+            let u = 0.02 + i.to_f32() / 6.0 * 0.8
+            let (_, d) = chest(u, wide)
+            let (at, _) = seen(spot(0.0, lerp(3.0, rise + 4.0, u) + 2.0, d * front), way)
+            if i == 0 { line.move_to(at.x, at.y) } else { line.line_to(at.x, at.y) }
+        }
+        f.canvas.stroke(line, width, .Solid(who.ink.fade(strength)))
     }
 }

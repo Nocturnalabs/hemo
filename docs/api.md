@@ -14,7 +14,8 @@
 | `defaultProps`, `--props` | Fields of the film's struct, `hemo.run_data(Promo { ... })` and `--data file.json` |
 | no counterpart | `f.shape()`, which is `.Wide`, `.Square` or `.Tall`, for `--ratio` |
 | no counterpart | `f.stage(w, h) { mut s => ... }`, a fixed layout that fits into any ratio |
-| no counterpart | `f.actor(hemo.Actor {}, x, y, height, hemo.Act {})`, a 2D character |
+| no counterpart | `f.actor(hemo.Actor {}, x, y, height, hemo.Act {})`, a character |
+| `<ThreeCanvas>`, in part | `f.world(hemo.View { yaw }, things)`, people and simple shapes that a camera can circle |
 | no counterpart | `f.say(file, hemo.Cut {})`, which plays a voice listed in `voices` and returns the mouth for it |
 | `<Audio>` | `f.sound(file, hemo.Cut { from, speed, loops, volume })`, with the file listed in `sounds` |
 | `<OffthreadVideo>` | `f.clip(file, x, y, w, h, hemo.Look { ... }, hemo.Cut { ... })`, with the file listed in `clips` |

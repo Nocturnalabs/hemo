@@ -16,8 +16,11 @@ pub struct Caption {
     pub width: f32 = 0.8
     pub weight: Weight = Weight.Bold
     pub color: Color = Color { r: 1.0, g: 1.0, b: 1.0 }
-    /// The box behind the words. Fade it to 0 for no box.
-    pub back: Color = Color { r: 0.0, g: 0.0, b: 0.0, a: 0.65 }
+    /// How thick the line around the letters is, for a letter size of 1. 0 is no line.
+    pub edge: f32 = 0.17
+    pub edge_color: Color = Color { r: 0.04, g: 0.03, b: 0.05 }
+    /// A box behind the words. It is invisible unless you give it a color.
+    pub back: Color = Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 }
 }
 
 /// Seconds in `01:02:03,450`, `01:02:03.450` or `02:03.450`.
@@ -124,7 +127,7 @@ pub fn Frame.captions(mut f: Frame, name: str, look: Caption) {
         return
     }
     if words.is_empty() { return }
-    let size = if look.size > 0.0 { look.size } else { std.f32.min(f.w, f.h) * 0.056 }
+    let size = if look.size > 0.0 { look.size } else { std.f32.min(f.w, f.h) * 0.066 }
     let style = Type { size, weight: look.weight, align: .Center }
     let room = even_width(words, f.w * look.width, { line => f.voice.measure(line, style) })
     let lines = f.voice.wrap(words, room, style)
@@ -137,5 +140,13 @@ pub fn Frame.captions(mut f: Frame, name: str, look: Caption) {
     if look.back.a > 0.0 {
         f.canvas.fill(Path.rect(middle - wide / 2.0 - size * 0.55, top, wide + size * 1.1, tall, size * 0.35), .Solid(look.back))
     }
-    for i in 0..lines.len() { f.text(lines[i], middle, top + size * 1.17 + i.to_f32() * step, style, .Solid(look.color)) }
+    for i in 0..lines.len() {
+        let y = top + size * 1.17 + i.to_f32() * step
+        if look.edge > 0.0 {
+            f.text_edge(lines[i], middle, y, style, size * look.edge * 2.0, .Solid(look.edge_color))
+            // A thin line in the letters' own color makes them fatter, so the edge does not eat them.
+            f.text_edge(lines[i], middle, y, style, size * 0.035, .Solid(look.color))
+        }
+        f.text(lines[i], middle, y, style, .Solid(look.color))
+    }
 }

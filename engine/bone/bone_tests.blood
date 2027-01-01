@@ -94,3 +94,25 @@ test "a voice plays and moves the mouth at the same time" {
         }
     }
 }
+
+test "parts of a turned body go where they should" {
+    let nose = spot(0.0, 0.0, 10.0)
+    // Facing us, right, away and left.
+    for (turn, x, z) in [(0.0f32, 0.0f32, 10.0f32), (90.0, 10.0, 0.0), (180.0, 0.0, -10.0), (270.0, -10.0, 0.0), (-90.0, -10.0, 0.0)] {
+        let (at, depth) = seen(nose, wheel(turn))
+        assert std.f32.abs(at.x - x) < 0.01 && std.f32.abs(depth - z) < 0.01
+    }
+    // The face is out of sight from behind, and points that turn away stay on the edge.
+    assert on_skull(0.0, 0.0, 0.0, 1.0).1 > 0.99
+    assert on_skull(0.0, 0.0, 3.1415927, 1.0).1 < -0.99
+    assert std.f32.abs(on_skull(0.0, 0.0, 2.0, 1.0).0.x - skull(0.0)) < 0.01
+}
+
+test "an arm never gets longer, wherever the hand goes" {
+    for hand in [Hands.rest().left, Hands.hips().left, Hands.shrug().left, Hands.think().left, Hands.watch().left, spot(-3.0, 2.0, 4.0)] {
+        let a = bend_arm(-1.0, -50.0, 1.0, hand, 1.0, 0.0, 0.0)
+        let upper = spot(a.by.x - a.from.x, a.by.y - a.from.y, a.by.z - a.from.z)
+        let lower = spot(a.to.x - a.by.x, a.to.y - a.by.y, a.to.z - a.by.z)
+        for part in [upper, lower] { assert std.f32.abs(std.f32.sqrt(part.x * part.x + part.y * part.y + part.z * part.z) - ARM / 2.0) < 0.6 }
+    }
+}

@@ -1,0 +1,119 @@
+/// Lung: the space that a film breathes in. A view is a camera that can walk around a place.
+namespace hemo
+
+/// A camera that looks at a point and can circle it. In a world, `x` goes to the right, `y` up and `z`
+/// toward us while `yaw` is 0. Lengths are in any unit you like; people 1.7 tall are easy to imagine.
+@derive(Copy)
+pub struct View {
+    /// What the camera looks at.
+    pub at: Spot = Spot { x: 0.0, y: 0.9, z: 0.0 }
+    /// Degrees around that point: 0 is in front, 90 is at the right, 360 is all the way around.
+    pub yaw: f32 = 0.0
+    /// Degrees that the camera looks down.
+    pub pitch: f32 = 8.0
+    /// How far away the camera is. Near ones make near things much bigger than far ones.
+    pub away: f32 = 7.0
+    /// How much of the world fits into the picture from top to bottom, at the point we look at.
+    pub tall: f32 = 2.6
+    /// Where the sun is, in degrees around the world like `yaw`.
+    pub sun: f32 = -50.0
+}
+
+/// Where a point of the world is in the picture.
+@derive(Copy)
+pub struct Seen {
+    pub x: f32
+    pub y: f32
+    /// Pixels for one unit of length there.
+    pub scale: f32
+    /// Distance from the camera, forward only.
+    pub far: f32
+}
+
+/// A point as the camera sees it: right, up and toward the camera.
+priv fn turned(v: View, p: Spot) -> Spot {
+    let (s, c) = wheel(v.yaw)
+    let (sp, cp) = wheel(v.pitch)
+    let x = p.x - v.at.x
+    let y = p.y - v.at.y
+    let z = p.z - v.at.z
+    let toward = x * s + z * c
+    spot(x * c - z * s, y * cp - toward * sp, toward * cp + y * sp)
+}
+
+/// Points closer to the camera than this are not drawn.
+priv fn View.close(v: View) -> f32 { v.away * 0.06 }
+
+priv fn Frame.project(f: Frame, v: View, p: Spot) -> Seen {
+    let far = std.f32.max(v.away - p.z, v.close())
+    let scale = f.h / v.tall * v.away / far
+    Seen { x: f.w / 2.0 + p.x * scale, y: f.h / 2.0 - p.y * scale, scale, far }
+}
+
+/// Finds a point of the world in the picture, or nothing when it is behind the camera.
+pub fn Frame.see(f: Frame, v: View, p: Spot) -> Option<Seen> {
+    let t = turned(v, p)
+    if v.away - t.z < v.close() { return .None }
+    .Some(f.project(v, t))
+}
+
+/// How high in the picture the horizon is, in pixels from the top.
+pub fn Frame.horizon(f: Frame, v: View) -> f32 {
+    let (s, c) = wheel(v.pitch)
+    f.h / 2.0 - s / std.f32.max(c, 0.05) * f.h / v.tall * v.away
+}
+
+/// Pixels from the middle of the horizon to what is 45 degrees aside.
+priv fn Frame.sweep(f: Frame, v: View) -> f32 { f.h / v.tall * v.away / std.f32.max(wheel(v.pitch).1, 0.05) }
+
+/// The direction that we look in at `x` pixels from the left, in degrees around the world like `yaw`.
+/// Draw far things, such as hills, by their direction, and they pass by as the camera turns.
+pub fn Frame.bearing(f: Frame, v: View, x: f32) -> f32 {
+    180.0 + v.yaw - std.f32.atan2(x - f.w / 2.0, f.sweep(v)) * 57.29578
+}
+
+/// Where in the picture, in pixels from the left, something far away in `direction` is. Nothing when
+/// it is not in front of the camera.
+pub fn Frame.toward(f: Frame, v: View, direction: f32) -> Option<f32> {
+    let angle = nearest((180.0 + v.yaw - direction) * 0.017453293)
+    if std.f32.abs(angle) > 1.3 { return .None }
+    let (s, c) = std.f32.sin_cos(angle)
+    .Some(f.w / 2.0 + s / c * f.sweep(v))
+}
+
+/// Fills a flat shape that lies in the world, such as a path or a pond on the ground.
+pub fn Frame.sheet(mut f: Frame, v: View, points: [Spot], paint: Paint) {
+    let near = v.away - v.close()
+    let flat: Vec<Spot> = []
+    for p in points { flat.push(turned(v, p)) }
+    let out = Path.new()
+    let first = true
+    for i in 0..flat.len() {
+        let a = flat[i]
+        let b = flat[(i + 1) % flat.len()]
+        // Cut off the part behind the camera.
+        if a.z <= near {
+            let s = f.project(v, a)
+            if first { out.move_to(s.x, s.y) } else { out.line_to(s.x, s.y) }
+            first = false
+        }
+        if (a.z <= near) != (b.z <= near) {
+            let s = f.project(v, mix_spot(a, b, (near - a.z) / (b.z - a.z)))
+            if first { out.move_to(s.x, s.y) } else { out.line_to(s.x, s.y) }
+            first = false
+        }
+    }
+    if first { return }
+    out.close()
+    f.canvas.fill(out, paint)
+}
+
+/// The corners of a round sheet on the ground.
+pub fn disc(x: f32, z: f32, r: f32) -> Vec<Spot> {
+    let out: Vec<Spot> = []
+    for i in 0..96u32 {
+        let (s, c) = std.f32.sin_cos(i.to_f32() * 6.2831855 / 96.0)
+        out.push(spot(x + r * c, 0.0, z + r * s))
+    }
+    out
+}
