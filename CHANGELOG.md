@@ -2,6 +2,12 @@
 
 What each version of hemo added, changed or fixed.
 
+## 0.7.0 - 2027-01-02
+
+### New
+
+- Export only part of a film with `--from` and `--to`, in seconds. The part has the same pictures and sound as that stretch of the whole film. Without `-o` it goes to `out/film-part.mp4` (IDEA-001).
+
 ## 0.6.1 - 2027-01-02
 
 ### Changed

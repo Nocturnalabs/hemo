@@ -4,15 +4,15 @@ Engine features only, never episodes or other content. Score = impact × 2 − e
 Statuses: USULAN (proposed), DISETUJUI (approved), DIKERJAKAN (in progress), SELESAI (done), DITOLAK (rejected).
 Only approved ideas are built.
 
-### IDEA-001: Export only part of a film (recommended)
-- Status: USULAN
+### IDEA-001: Export only part of a film
+- Status: SELESAI
 - Masalah: Checking one scene with its sound and motion blur means exporting the whole film. The studio has no motion blur.
 - Solusi: `--from` and `--to` in seconds. `render_video` and `mix_sound` get a first frame; the film itself still sees its own frame numbers. Touches `cli.blood`, `render.blood` and `sound.blood`.
 - Dampak / Usaha / Risiko / Skor: 4 / 2 / 1 / 5
 - Kriteria selesai: Frames of a part equal the same frames of the full export before encoding; the sound lines up to within 10 ms; a range outside the film is refused with a clear message.
-- Selesai di versi: -
+- Selesai di versi: 0.7.0
 
-### IDEA-002: A quick draft export
+### IDEA-002: A quick draft export (recommended)
 - Status: USULAN
 - Masalah: Since 0.6.1 draws faster, much of an export is FFmpeg at `-preset medium`. Drafts do not need that quality.
 - Solusi: `--draft` exports at half size with a fast preset. `draw_at` can already draw smaller. Touches `cli.blood` and `render.blood`.
