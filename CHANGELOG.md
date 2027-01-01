@@ -2,6 +2,16 @@
 
 What each version of hemo added, changed or fixed.
 
+## 0.9.0 - 2027-01-02
+
+### New
+
+- Trees, plants and cliffs can have a seed: `hemo.Thing.cliff(...).seeded(3)`, or a last argument for `hemo.tree` and `hemo.plant`. With one, they keep their shape while they move instead of flickering (BUG-012). Without one, they look the same as before.
+
+### Fixed
+
+- Grass, bricks and other patterns more than 100 km from the middle of the world no longer stop the export (BUG-014).
+
 ## 0.8.1 - 2027-01-02
 
 ### Fixed
