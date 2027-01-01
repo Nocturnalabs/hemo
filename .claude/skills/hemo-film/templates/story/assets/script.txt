@@ -1,0 +1,6 @@
+# When, who | what. Run `hemo.sh voices` after every change.
+@ana high
+@ben low
+1.0 ana | Did you lock the car?
+3.0 ben | Yes.
+7.0 ben | Mostly.

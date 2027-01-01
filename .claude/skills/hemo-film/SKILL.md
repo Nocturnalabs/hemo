@@ -1,6 +1,6 @@
 ---
 name: hemo-film
-description: Make or change an animated video (MP4) with hemo, this repo's own video engine. Use when the user asks for a video, film, intro, motion graphic or animation here ("buatkan video...", "bikin animasi..."), wants a scene in films/ changed, or wants a film previewed or exported.
+description: Make or change an animated video (MP4) with hemo, this repo's own video engine - stickman cartoons with dialog in a 2.5D world, and motion graphics such as promos, intros and explainers. Use when the user asks for a video, film, cartoon, sketch, episode, intro or animation here ("buatkan video...", "bikin animasi stickman...", "buat cerita..."), wants a scene in films/ changed, or wants a film previewed or exported.
 ---
 
 # hemo film
@@ -8,12 +8,18 @@ description: Make or change an animated video (MP4) with hemo, this repo's own v
 A film is a Blood struct whose `draw` paints one frame from its number. You write
 `films/<name>/film.blood`, look at real frames, fix what looks wrong, then export.
 
+**A story with characters?** Read [story.md](story.md) now and follow it; it replaces steps 1 to 3 below.
+The rest of this page is for both.
+
 Run the script with Bash from the repo root. `H=.claude/skills/hemo-film/scripts/hemo.sh`
 
 | Command | Does |
 |---|---|
-| `bash $H new rainy-day` | Makes `films/rainy-day/` with a small film that already builds |
+| `bash $H new rainy-day` | Makes `films/rainy-day/` with a small stickman story that already works |
+| `bash $H new rainy-day --plain` | The same with moving text instead, for promos, intros and explainers |
+| `bash $H voices rainy-day` | Turns `assets/script.txt` into voices, subtitles and a list of times |
 | `bash $H sheet rainy-day` | Checks, builds, writes `out/rainy-day.mp4` and a 12-frame contact sheet `out/rainy-day-sheet.png` |
+| `bash $H lines rainy-day` | One picture from each spoken line in `out/rainy-day-lines.png` (after `sheet`) |
 | `bash $H still rainy-day 45` | Writes frame 45 at full size to `out/rainy-day-45.png` (after `sheet`) |
 
 Folder names use `-`; the package is the same name with `_`.
@@ -31,7 +37,7 @@ Folder names use `-`; the package is the same name with `_`.
    `films/<name>/assets/`. Look at each one with Read before placing it; for a
    video, pull a few frames with FFmpeg first. Never redraw a real logo
    from memory; ask for the file.
-4. **`new`**, then write `film.blood`. Read [api.md](api.md) before the first line.
+4. **`new`** (with `--plain` if nobody acts), then write `film.blood`. Read [api.md](api.md) before the first line.
 5. **`sheet`**, then open the PNG with Read. Look at it properly; compiling proves nothing about
    looks.
 6. **Fix and repeat** until the checklist passes. Use `still` for frames with small text or
@@ -55,8 +61,8 @@ Folder names use `-`; the package is the same name with `_`.
 
 ## What hemo cannot do yet
 
-No HDR video, no HEIC photos, no 3D models, no blur filter, no emoji, TrueType fonts
-only. Draw objects from paths, or use picture and video files the user gives you. Extending the engine is a separate job; ask first.
+No speech: voices are recordings from the user, or mumbles. Characters cannot hold things, sit or lie
+down. No HDR video, no HEIC photos, no 3D models, no blur filter, no emoji, TrueType fonts only. Draw objects from paths, or use picture and video files the user gives you. Extending the engine is a separate job; ask first.
 
 ## Exporting with more
 

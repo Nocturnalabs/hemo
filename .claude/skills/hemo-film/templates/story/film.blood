@@ -1,0 +1,114 @@
+/// @TYPE@: say what happens in the story, in one sentence.
+namespace @PKG@
+
+priv const ANA: str = "films/@NAME@/assets/ana.mp3"
+priv const BEN: str = "films/@NAME@/assets/ben.mp3"
+priv const WORDS: str = "films/@NAME@/assets/words.srt"
+/// Where the two stand, in meters from the middle, and how tall they are.
+priv const ANA_X: f32 = -0.62
+priv const BEN_X: f32 = 0.62
+priv const TALL: f32 = 1.7
+priv const SUN: f32 = -45.0
+
+@derive(Copy)
+pub struct @TYPE@ {}
+
+impl hemo.Film for @TYPE@ {
+    fn reel(film: @TYPE@) -> hemo.Reel { hemo.Reel { w: 720, h: 1280, fps: 30, frames: 285 } }
+
+    fn voices(film: @TYPE@) -> Vec<str> { [ANA, BEN] }
+
+    fn captions(film: @TYPE@) -> Vec<str> { [WORDS] }
+
+    fn draw(film: @TYPE@, mut f: hemo.Frame) {
+        let t = f.seconds()
+        let ana = f.say(ANA, hemo.Cut {})
+        let ben = f.say(BEN, hemo.Cut {})
+        let v = camera(t, f.w / f.h)
+        sky(mut f, v)
+        f.field(v, .Grass, hemo.hex(0x6fae5c))
+        f.floor(v, [hemo.spot(-16.0, 0.0, -1.5), hemo.spot(16.0, 0.0, -1.5), hemo.spot(16.0, 0.0, -3.9), hemo.spot(-16.0, 0.0, -3.9)], .Dirt, hemo.hex(0x8d8794))
+        let things = place(t)
+        things.push(hemo.Thing.person(hemo.spot(ANA_X, 0.0, 0.0), TALL, hemo.Actor { hair: .Bob, hair_color: hemo.hex(0x5a3423), shirt: hemo.hex(0xf0b23c), seed: 3 }, ana_acts(t, ana)))
+        things.push(hemo.Thing.person(hemo.spot(BEN_X, 0.0, 0.0), TALL, hemo.Actor { hat: .Cap, hat_color: hemo.hex(0x3f7fc0), shirt: hemo.hex(0x4a9d7c), seed: 8 }, ben_acts(t, ben)))
+        f.world(v, things)
+        f.captions(WORDS, hemo.Caption { size: 84.0, bottom: if f.shape() is .Tall { 0.79 } else { 0.94 } })
+    }
+}
+
+/// Goes from 0 to 1 at second `at`, with a little swing. `to(t, 2.0) - to(t, 3.0)` is on in between.
+priv fn to(t: f32, at: f32) -> f32 { hemo.spring(t, 1.0, at, 0.3, 0.25) }
+
+// Acting. The listener reacts a moment after the word that matters. `turn` is a direction in the world.
+
+priv fn ana_acts(t: f32, mouth: hemo.Mouth) -> hemo.Act {
+    let face = hemo.Face.mix(hemo.Face.calm(), hemo.Face.smug(), to(t, 3.5))
+    face = hemo.Face.mix(face, hemo.Face.shocked(), to(t, 4.7))
+    face = hemo.Face.mix(face, hemo.Face.bored(), to(t, 7.7))
+    let hands = hemo.Hands.mix(hemo.Hands.rest(), hemo.Hands.hips(), to(t, 1.0) - to(t, 4.7))
+    hemo.Act {
+        face, mouth, hands
+        // She looks at the car behind them, and then back at Ben.
+        turn: 52.0, head: 75.0 * (to(t, 4.6) - to(t, 6.7))
+        squash: -0.05 * mouth.open
+    }
+}
+
+priv fn ben_acts(t: f32, mouth: hemo.Mouth) -> hemo.Act {
+    let face = hemo.Face.mix(hemo.Face.calm(), hemo.Face.happy(), to(t, 2.8))
+    face = hemo.Face.mix(face, hemo.Face.shocked(), to(t, 5.0))
+    face = hemo.Face.mix(face, hemo.Face.smug(), to(t, 6.8))
+    let hands = hemo.Hands.mix(hemo.Hands.rest(), hemo.Hands.shrug(), to(t, 6.9))
+    hemo.Act {
+        face, mouth, hands
+        turn: -52.0, head: -75.0 * (to(t, 4.9) - to(t, 6.5))
+        look: hemo.pt(0.5 * (to(t, 7.5) - to(t, 8.4)), 0.0)
+        squash: -0.05 * mouth.open
+    }
+}
+
+/// One shot per line, and a wide one for what happens. `aspect` is the width for a height of 1.
+priv fn camera(t: f32, aspect: f32) -> hemo.View {
+    if t < 2.8 { return hemo.View { at: hemo.spot(0.0, 1.0, 0.0), yaw: hemo.ease(t, 0.0, 2.8, 14.0, -2.0, motion.Ease.CubicInOut), pitch: 8.0, away: 5.0, tall: room(2.5, 2.3, aspect), sun: SUN } }
+    if t < 4.1 { return close(BEN_X, -32.0 + 5.0 * (t - 2.8), aspect) }
+    if t < 6.7 { return hemo.View { at: hemo.spot(0.0, 1.0, 0.0), yaw: 2.0 * (t - 4.1), pitch: 10.0, away: 5.6, tall: room(2.9, 2.7, aspect), sun: SUN } }
+    if t < 7.7 { return close(BEN_X, -30.0, aspect) }
+    close(ANA_X, 32.0 - 4.0 * (t - 7.7), aspect)
+}
+
+/// Head and chest of whoever stands at `x`. Look past the other one's shoulder: from the left at the
+/// one on the right, and the other way around.
+priv fn close(x: f32, yaw: f32, aspect: f32) -> hemo.View { hemo.View { at: hemo.spot(x, 1.2, 0.0), yaw, pitch: 4.0, away: 4.4, tall: room(1.5, 1.15, aspect), sun: SUN } }
+
+/// The height to show so that at least `tall` by `wide` meters fit into the picture.
+priv fn room(tall: f32, wide: f32, aspect: f32) -> f32 { std.f32.max(tall, wide / aspect) }
+
+/// Everything else that stands or moves here.
+priv fn place(t: f32) -> Vec<hemo.Thing> {
+    let x = hemo.interpolate(t, 4.1, 6.9, -11.0, 11.0)
+    let all: Vec<hemo.Thing> = [
+        hemo.Thing.house(hemo.spot(-2.6, 0.0, -7.4), 3.6, 3.9, 2.8, 8.0, hemo.hex(0xc8694f), hemo.hex(0x4d6a8c)).of(.Brick)
+        hemo.Thing.car(hemo.spot(x, 0.0, -2.7), 1.35, 90.0, x, hemo.hex(0xe0483f))
+    ]
+    for (tx, tz, h) in [(2.4f32, -6.2f32, 3.6f32), (5.6, -7.5, 4.4), (-6.6, -6.0, 4.0)] { all.append_move(hemo.tree(hemo.spot(tx, 0.0, tz), h, hemo.hex(0x4f9a52))) }
+    all
+}
+
+priv fn sky(mut f: hemo.Frame, v: hemo.View) {
+    let line = f.horizon(v)
+    f.canvas.fill(hemo.Path.rect(0.0, 0.0, f.w, f.h, 0.0), .Linear { from: hemo.pt(0.0, 0.0), to: hemo.pt(0.0, line), a: hemo.hex(0x5fb0de), b: hemo.hex(0xe9f1dc) })
+    let degree = f.h / v.tall * v.away * 0.01745
+    for (high, color, turn) in [(5.0f32, 0xa4c9bdu32, 0.0f32), (2.8, 0x7fb58c, 60.0)] {
+        let p = hemo.Path.new()
+        p.move_to(0.0, line + 4.0)
+        for i in 0..41u32 {
+            let x = f.w * i.to_f32() / 40.0
+            // Whole numbers of waves, so that the hills meet again after a full turn.
+            let a = (f.bearing(v, x) + turn) * 0.0174533
+            p.line_to(x, line - high * degree * (0.6 + 0.25 * std.f32.sin(a * 6.0) + 0.15 * std.f32.sin(a * 13.0)))
+        }
+        p.line_to(f.w, line + 4.0)
+        p.close()
+        f.canvas.fill(p, .Solid(hemo.hex(color)))
+    }
+}

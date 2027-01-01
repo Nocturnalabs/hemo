@@ -119,14 +119,16 @@ f.actor(hemo.Actor { hair: .Curls, seed: 2 }, x, feet_y, height, hemo.Act {
 ```
 
 `f.actor` draws a stickman: a white ball head, a small colored body, black stick limbs. Hair: Bald (default), Tuft, Curls, Bob. Costumes: `hemo.Actor.boss()`, gentleman, chef, builder, police, doctor, king, sheriff; change parts with `hemo.Actor { seed: 2, ..hemo.Actor.chef() }`. Or set `outfit` (Plain, Suit, Uniform, Coat, Dress, Apron, Vest; colors `shirt`, `trim`), `hat` (Beanie, Cap, Top, Hard, Crown, Chef, Police, Cowboy; `hat_color`), `glasses` (Round, Shades), `beard` (Moustache, Full), `cape: .Some(color)`. Faces: calm, happy, angry, sad, shocked, smug, bored. Hands: rest,
-hips, shrug, point(height), wave(seconds), think, watch. Call `f.say` before the scenes, so that cuts do
+hips, shrug, point(height), wave(seconds), think, watch. Blend with `hemo.Face.mix(a, b, t)` and
+`hemo.Hands.mix(a, b, t)`. `head` turns the head on top of `turn`, and `look` moves the eyes. Call `f.say` before the scenes, so that cuts do
 not restart the voice. `turn` is in degrees: 0 faces us, 90 right, 180 away.
 
 ## A 2.5D world
 
 ```rust
 let v = hemo.View { at: hemo.spot(0.0, 0.9, 0.0), yaw: degrees, pitch: 8.0, away: 4.4, tall: 2.6, sun: -50.0 }
-// 1. sky, then ground from f.horizon(v) down; 2. flat shapes; 3. everything that stands
+// 1. sky; 2. ground; 3. flat shapes on it; 4. everything that stands, in one f.world
+f.field(v, .Grass, color)
 f.sheet(v, hemo.disc(0.0, 0.0, 2.0), paint)
 f.world(v, [hemo.Thing.person(at, 1.7, who, act), hemo.Thing.ball(at, r, color),
             hemo.Thing.block(at, w, h, d, turn, color), hemo.Thing.post(at, bottom, top, h, color)])
@@ -220,5 +222,5 @@ with text fields cannot derive `Copy`.
   parallel and out of order, so everything comes from `now`.
 - Mark helpers and constants `priv`. Constants need a type: `priv const INK: u32 = 0x0b0710`.
 
-Longer example: `films/side-street/film.blood`. For a compiler message you cannot place, search the
+Longer examples: `films/small-talk/film.blood` for acting and cuts, `films/side-street/film.blood` for places. For a compiler message you cannot place, search the
 installed `~/.blood/share/blood/skill/` with grep instead of reading it whole.

@@ -2,6 +2,14 @@
 
 What each version of hemo added, changed or fixed.
 
+## Unreleased
+
+### New
+
+- The film-making skill can now make stickman stories: a guide from joke to script, shots and acting, and a small story with two characters as the starting point for every new film.
+- A tool in the skill that turns a script into placeholder voices, word-by-word subtitles and a list of times. It never overwrites a real recording.
+- A sheet in the skill with one picture from every spoken line, to check faces, mouths and subtitles at a glance.
+
 ## 0.5.0 - 2027-01-02
 
 ### New
