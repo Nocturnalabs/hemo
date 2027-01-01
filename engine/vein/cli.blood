@@ -1,0 +1,47 @@
+/// Vein: the command line every film gets from `hemo.run`.
+namespace hemo
+
+@derive(cli.Command)
+pub struct Options {
+    @cli.Command(short: "o", help: "Output file (.mp4, or .png with --still)", default: "out/film.mp4")
+    out: str
+    @cli.Command(help: "Render only this frame, as a PNG")
+    still: Option<u64>
+    @cli.Command(help: "Motion blur samples per frame, 1 to 16", default: "1")
+    blur: u64
+    @cli.Command(help: "Audio file to put under the video", default: "")
+    audio: str
+}
+
+/// Parses the command line, renders `film` and returns the exit code.
+pub fn run<F: Film + std.Shareable>(film: F) -> u8
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks }
+{
+    try {
+        let o = cli.parse<Options>(std.os.args())?
+        let voice = Voice.load()?
+        let timer = std.time.Timer.start()
+        let dir = std.path.parent(o.out) ?? ""
+        if !dir.is_empty() { std.sys.Fs.make_dir_all(dir)? }
+        if o.still is .Some(n) {
+            std.sys.Fs.write(o.out, render_still(film, voice, n, o.blur)?)?
+        } else {
+            render_video(film, voice, o.out, o.audio, o.blur)?
+        }
+        std.sys.Stdio.eprintln("hemo: wrote ${o.out} in ${timer.elapsed_ms()} ms")
+        0
+    } catch {
+        cli.Usage { message, usage, code, kind } => cli.report(cli.Usage { message, usage, code, kind })
+        std.sys.IoError { path, .. } => complain("cannot open or run '$path'")
+        text.font.Error { .. } => complain("a font could not be read; set HEMO_FONT and HEMO_FONT_BOLD to TrueType files")
+        RenderError.BadReel => complain("the reel needs even sides, at least one frame, and 1 to 240 fps")
+        RenderError.NoSuchFrame { last } => complain("the last frame is $last")
+        RenderError.Ffmpeg { log } => complain("FFmpeg failed: $log")
+        image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit { .. } => complain("the PNG could not be encoded")
+    }
+}
+
+priv fn complain(text: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("hemo: $text")
+    1
+}

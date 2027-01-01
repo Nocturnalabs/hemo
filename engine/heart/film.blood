@@ -1,0 +1,54 @@
+/// Heart: the clock. What a film is, and where a frame sits in time.
+namespace hemo
+
+/// Size, speed and length of a film.
+@derive(Copy, Eq)
+pub struct Reel {
+    pub w: u32 = 1280
+    pub h: u32 = 720
+    pub fps: u32 = 30
+    pub frames: u64 = 150
+}
+
+/// A video described as code. `draw` must depend only on `self` and the frame.
+pub trait Film {
+    fn reel(film: Self) -> Reel
+    fn draw(film: Self, mut f: Frame)
+}
+
+/// One moment of a film: the local clock plus the canvas to draw on.
+pub struct Frame {
+    /// Frames since the current sequence began. Fractional while motion blur samples.
+    pub now: f32
+    /// Length of the current sequence in frames.
+    pub len: f32
+    pub fps: f32
+    pub w: f32
+    pub h: f32
+    pub canvas: Canvas
+    /// Owned, so that closures in a film may capture text freely.
+    pub voice: Voice
+}
+
+/// Seconds since the current sequence began.
+pub fn Frame.seconds(f: Frame) -> f32 { f.now / f.fps }
+
+/// Position in the current sequence, from 0 to 1.
+pub fn Frame.progress(f: Frame) -> f32 {
+    if f.len <= 0.0 { 0.0 } else { clamp01(f.now / f.len) }
+}
+
+/// Whether local time `now` falls inside a sequence `[from, from + len)`.
+pub fn in_sequence(now: f32, from: f32, len: f32) -> bool { now >= from && now < from + len }
+
+/// Draws `body` only during `[from, from + len)`, with its clock restarted at zero.
+pub fn Frame.sequence(mut f: Frame, from: f32, len: f32, body: (mut Frame) -> ()) {
+    if !in_sequence(f.now, from, len) { return }
+    let now = f.now
+    let outer = f.len
+    f.now = now - from
+    f.len = len
+    body(mut f)
+    f.now = now
+    f.len = outer
+}

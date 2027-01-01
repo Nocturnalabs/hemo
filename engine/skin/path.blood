@@ -1,0 +1,152 @@
+/// Skin: points, affine transforms and vector paths.
+namespace hemo
+
+@derive(Copy, Eq)
+pub struct Pt { pub x: f32, pub y: f32 }
+
+pub fn pt(x: f32, y: f32) -> Pt { Pt { x, y } }
+
+/// An affine transform: `x' = a*x + c*y + e`, `y' = b*x + d*y + f`.
+@derive(Copy, Eq)
+pub struct Mat { pub a: f32 = 1.0, pub b: f32 = 0.0, pub c: f32 = 0.0, pub d: f32 = 1.0, pub e: f32 = 0.0, pub f: f32 = 0.0 }
+
+pub fn Mat.apply(m: Mat, p: Pt) -> Pt { pt(m.a * p.x + m.c * p.y + m.e, m.b * p.x + m.d * p.y + m.f) }
+
+/// `outer.then(inner)` applies `inner` first.
+pub fn Mat.then(m: Mat, n: Mat) -> Mat {
+    Mat {
+        a: m.a * n.a + m.c * n.b
+        b: m.b * n.a + m.d * n.b
+        c: m.a * n.c + m.c * n.d
+        d: m.b * n.c + m.d * n.d
+        e: m.a * n.e + m.c * n.f + m.e
+        f: m.b * n.e + m.d * n.f + m.f
+    }
+}
+
+pub fn Mat.det(m: Mat) -> f32 { m.a * m.d - m.b * m.c }
+
+/// The inverse, or `.None` when the transform squashes everything flat.
+pub fn Mat.inverse(m: Mat) -> Option<Mat> {
+    let det = m.det()
+    if std.f32.abs(det) < 0.0000001 { return .None }
+    .Some(Mat {
+        a: m.d / det
+        b: -m.b / det
+        c: -m.c / det
+        d: m.a / det
+        e: (m.c * m.f - m.d * m.e) / det
+        f: (m.b * m.e - m.a * m.f) / det
+    })
+}
+
+@derive(Copy)
+pub enum Seg {
+    Move(Pt)
+    Line(Pt)
+    Quad { c: Pt, p: Pt }
+    Cubic { c1: Pt, c2: Pt, p: Pt }
+    Close
+}
+
+/// A shape made of lines and curves.
+pub struct Path { pub segs: Vec<Seg> }
+
+pub fn Path.new() -> Path { Path { segs: [] } }
+pub fn Path.move_to(mut p: Path, x: f32, y: f32) { p.segs.push(.Move(pt(x, y))) }
+pub fn Path.line_to(mut p: Path, x: f32, y: f32) { p.segs.push(.Line(pt(x, y))) }
+pub fn Path.quad_to(mut p: Path, cx: f32, cy: f32, x: f32, y: f32) { p.segs.push(.Quad { c: pt(cx, cy), p: pt(x, y) }) }
+pub fn Path.cubic_to(mut p: Path, ax: f32, ay: f32, bx: f32, by: f32, x: f32, y: f32) {
+    p.segs.push(.Cubic { c1: pt(ax, ay), c2: pt(bx, by), p: pt(x, y) })
+}
+pub fn Path.close(mut p: Path) { p.segs.push(.Close) }
+
+/// A rectangle with rounded corners; `r` is capped at half the shorter side.
+pub fn Path.rect(x: f32, y: f32, w: f32, h: f32, r: f32) -> Path {
+    let q = std.f32.max(0.0, std.f32.min(r, std.f32.min(w, h) / 2.0))
+    let k = q * 0.44771525
+    let p = Path.new()
+    p.move_to(x + q, y)
+    p.line_to(x + w - q, y)
+    p.cubic_to(x + w - k, y, x + w, y + k, x + w, y + q)
+    p.line_to(x + w, y + h - q)
+    p.cubic_to(x + w, y + h - k, x + w - k, y + h, x + w - q, y + h)
+    p.line_to(x + q, y + h)
+    p.cubic_to(x + k, y + h, x, y + h - k, x, y + h - q)
+    p.line_to(x, y + q)
+    p.cubic_to(x, y + k, x + k, y, x + q, y)
+    p.close()
+    p
+}
+
+pub fn Path.circle(x: f32, y: f32, r: f32) -> Path { Path.rect(x - r, y - r, r * 2.0, r * 2.0, r) }
+
+/// Straight pieces of a path after transforming by `m`; each inner list is one contour.
+priv fn flatten(path: Path, m: Mat, close_all: bool) -> Vec<Vec<Pt>> {
+    let out: Vec<Vec<Pt>> = []
+    let cur: Vec<Pt> = []
+    let at = pt(0.0, 0.0)
+    for s in path.segs {
+        match s {
+            .Move(p) => {
+                finish_contour(mut out, mut cur, close_all)
+                at = m.apply(p)
+                cur.push(at)
+            }
+            .Line(p) => {
+                at = m.apply(p)
+                cur.push(at)
+            }
+            .Quad { c, p } => {
+                let q = m.apply(c)
+                let e = m.apply(p)
+                let n = curve_steps(std.f32.hypot(q.x - at.x, q.y - at.y) + std.f32.hypot(e.x - q.x, e.y - q.y))
+                for i in 1..=n {
+                    let t = i.to_f32() / n.to_f32()
+                    let u = 1.0 - t
+                    cur.push(pt(u * u * at.x + 2.0 * u * t * q.x + t * t * e.x, u * u * at.y + 2.0 * u * t * q.y + t * t * e.y))
+                }
+                at = e
+            }
+            .Cubic { c1, c2, p } => {
+                let q = m.apply(c1)
+                let r = m.apply(c2)
+                let e = m.apply(p)
+                let n = curve_steps(std.f32.hypot(q.x - at.x, q.y - at.y) + std.f32.hypot(r.x - q.x, r.y - q.y) + std.f32.hypot(e.x - r.x, e.y - r.y))
+                for i in 1..=n {
+                    let t = i.to_f32() / n.to_f32()
+                    let u = 1.0 - t
+                    let w0 = u * u * u
+                    let w1 = 3.0 * u * u * t
+                    let w2 = 3.0 * u * t * t
+                    let w3 = t * t * t
+                    cur.push(pt(w0 * at.x + w1 * q.x + w2 * r.x + w3 * e.x, w0 * at.y + w1 * q.y + w2 * r.y + w3 * e.y))
+                }
+                at = e
+            }
+            .Close => {
+                if cur.len() > 0 { at = cur[0] }
+                finish_contour(mut out, mut cur, true)
+                cur.push(at)
+            }
+        }
+    }
+    finish_contour(mut out, mut cur, close_all)
+    out
+}
+
+priv fn finish_contour(mut out: Vec<Vec<Pt>>, mut cur: Vec<Pt>, close: bool) {
+    if cur.len() > 1 {
+        if close {
+            let first = cur[0]
+            cur.push(first)
+        }
+        out.push(std.mem.take(mut cur))
+    }
+    cur.clear()
+}
+
+/// Enough steps that a curve of `len` pixels looks smooth.
+priv fn curve_steps(len: f32) -> u64 {
+    std.num.clamp(std.f32.ceil(std.f32.sqrt(std.f32.max(len, 1.0)) * 1.2).to_u64(), 2, 96)
+}

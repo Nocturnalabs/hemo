@@ -1,0 +1,9 @@
+/// `first_beat`: hemo's first film, a tour of what the engine can draw.
+Package {
+    name: "first_beat"
+    entry: "first_beat.main"
+    deps: [
+        Dep { name: "hemo", caps: [.Clock, .Env, .Fs, .Process, .Scheduler, .Stdio] },
+        Dep { name: "motion", source: .Blood },
+    ]
+}

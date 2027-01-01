@@ -1,0 +1,90 @@
+namespace hemo
+
+priv fn red(c: Canvas, x: u64, y: u64) -> u8 { c.pixels[(y * c.w + x) * 4] }
+
+priv fn total_red(c: Canvas) -> u64 {
+    let n: u64 = 0
+    for i in 0..c.w * c.h { n += c.pixels[i * 4].to_u64() }
+    n
+}
+
+priv const WHITE: Color = Color { r: 1.0, g: 1.0, b: 1.0 }
+
+test "a pixel-aligned rectangle covers exactly its pixels" {
+    let c = Canvas.new(16, 16)
+    c.fill(Path.rect(4.0, 4.0, 8.0, 8.0, 0.0), .Solid(WHITE))
+    for y in 0..16u64 {
+        for x in 0..16u64 {
+            let inside = x >= 4 && x < 12 && y >= 4 && y < 12
+            assert red(c, x, y) == (if inside { 255u8 } else { 0u8 })
+        }
+    }
+}
+
+test "a half-covered pixel is half bright" {
+    let c = Canvas.new(8, 8)
+    c.fill(Path.rect(2.5, 2.0, 3.0, 3.0, 0.0), .Solid(WHITE))
+    assert red(c, 2, 3) == 128 && red(c, 3, 3) == 255 && red(c, 5, 3) == 128 && red(c, 6, 3) == 0
+}
+
+test "a circle has the right area" {
+    let c = Canvas.new(64, 64)
+    c.fill(Path.circle(32.0, 32.0, 20.0), .Solid(WHITE))
+    let area = total_red(c).to_f64() / 255.0
+    assert area > 1246.0 && area < 1268.0
+}
+
+test "shapes off every side are clipped and leave nothing behind" {
+    let c = Canvas.new(16, 16)
+    c.fill(Path.rect(-50.0, -50.0, 200.0, 200.0, 0.0), .Solid(WHITE))
+    assert total_red(c) == 16 * 16 * 255
+    c.clear(hex(0))
+    c.fill(Path.circle(40.0, 8.0, 10.0), .Solid(WHITE))
+    c.fill(Path.circle(-40.0, 8.0, 10.0), .Solid(WHITE))
+    c.fill(Path.circle(8.0, -40.0, 10.0), .Solid(WHITE))
+    assert total_red(c) == 0
+    c.fill(Path.rect(0.0, 0.0, 1.0, 1.0, 0.0), .Solid(WHITE))
+    assert total_red(c) == 255
+}
+
+test "a contour wound the other way cuts a hole" {
+    let c = Canvas.new(16, 16)
+    let p = Path.rect(0.0, 0.0, 16.0, 16.0, 0.0)
+    p.move_to(4.0, 4.0)
+    p.line_to(4.0, 12.0)
+    p.line_to(12.0, 12.0)
+    p.line_to(12.0, 4.0)
+    p.close()
+    c.fill(p, .Solid(WHITE))
+    assert red(c, 8, 8) == 0 && red(c, 1, 1) == 255
+}
+
+test "a stroke draws on from its start" {
+    let c = Canvas.new(32, 16)
+    let p = Path.new()
+    p.move_to(4.0, 8.0)
+    p.line_to(28.0, 8.0)
+    c.stroke(p, 4.0, .Solid(WHITE), 0.0, 0.5)
+    assert red(c, 8, 8) == 255 && red(c, 24, 8) == 0
+    c.stroke(p, 4.0, .Solid(WHITE))
+    assert red(c, 24, 8) == 255
+}
+
+test "an inverse undoes its transform" {
+    let m = Mat { a: 2.0, b: 0.5, c: -1.0, d: 3.0, e: 7.0, f: -4.0 }
+    let .Some(inv) = m.inverse() else { assert false; return }
+    let p = inv.apply(m.apply(pt(3.0, 5.0)))
+    assert std.f32.abs(p.x - 3.0) < 0.001 && std.f32.abs(p.y - 5.0) < 0.001
+    assert Mat { a: 0.0, d: 0.0 }.inverse() is .None
+}
+
+test "a curved stroke matches the ring it traces, edges included" {
+    let stroked = Canvas.new(64, 64)
+    stroked.stroke(Path.circle(32.0, 32.0, 20.0), 4.0, .Solid(WHITE))
+    let ring = Canvas.new(64, 64)
+    ring.fill(Path.circle(32.0, 32.0, 22.0), .Solid(WHITE))
+    ring.fill(Path.circle(32.0, 32.0, 18.0), .Solid(hex(0)))
+    let a = total_red(stroked).to_f64()
+    let b = total_red(ring).to_f64()
+    assert a / b > 0.97 && a / b < 1.03
+}

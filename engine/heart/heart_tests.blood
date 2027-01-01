@@ -1,0 +1,15 @@
+namespace hemo
+
+test "a sequence includes its first frame and excludes its end" {
+    assert !in_sequence(9.0, 10.0, 5.0)
+    assert in_sequence(10.0, 10.0, 5.0)
+    assert in_sequence(14.5, 10.0, 5.0)
+    assert !in_sequence(15.0, 10.0, 5.0)
+}
+
+test "reels that H.264 cannot hold are refused" {
+    assert (try Reel {}.check()) is .Ok(_)
+    assert (try Reel { w: 1279 }.check()) is .Err(.BadReel)
+    assert (try Reel { frames: 0 }.check()) is .Err(.BadReel)
+    assert (try Reel { fps: 0 }.check()) is .Err(.BadReel)
+}

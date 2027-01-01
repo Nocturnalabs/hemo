@@ -1,0 +1,98 @@
+/// Vein: carries frames out of the engine, as PNG files or to FFmpeg.
+namespace hemo
+
+/// What can stop a render.
+@derive(Eq, Show)
+pub enum RenderError {
+    /// The reel has a zero or odd size, no frames, or an unusable frame rate.
+    BadReel
+    /// The requested still is past the last frame.
+    NoSuchFrame { last: u64 }
+    /// FFmpeg started but did not finish cleanly.
+    Ffmpeg { log: str }
+}
+
+/// Checks that a reel can become an H.264 video, which needs even sides.
+pub fn Reel.check(r: Reel) fails { RenderError } {
+    let sized = r.w > 0 && r.h > 0 && r.w <= 7680 && r.h <= 4320 && r.w % 2 == 0 && r.h % 2 == 0
+    if !sized || r.frames == 0 || r.fps == 0 || r.fps > 240 { fail .BadReel }
+}
+
+/// Draws the film at time `now`, in frames.
+priv fn draw_at<F: Film>(film: F, voice: Voice, now: f32) -> Vec<u8> {
+    let r = film.reel()
+    let f = Frame {
+        now
+        len: r.frames.to_f32()
+        fps: r.fps.to_f32()
+        w: r.w.to_f32()
+        h: r.h.to_f32()
+        canvas: Canvas.new(r.w, r.h)
+        voice: voice.clone()
+    }
+    film.draw(mut f)
+    move f.canvas.pixels
+}
+
+/// Renders one frame as RGBA. `blur` is how many moments inside a half-frame shutter to average;
+/// 1 turns motion blur off.
+pub fn render_frame<F: Film>(film: F, voice: Voice, number: u64, blur: u64) -> Vec<u8> {
+    let taps = std.num.clamp(blur, 1, 16)
+    if taps == 1 { return draw_at(film, voice, number.to_f32()) }
+    let sums: Vec<u32> = []
+    for i in 0..taps {
+        let px = draw_at(film, voice, number.to_f32() + 0.5 * i.to_f32() / taps.to_f32())
+        if i == 0 { sums = Vec.filled(px.len(), 0) }
+        for j in 0..px.len() { sums[j] += px[j].to_u32() }
+    }
+    let n = taps.to_u32()
+    let out = Vec.with_capacity<u8>(sums.len())
+    for s in sums { out.push(((s + n / 2) / n).to_u8()) }
+    out
+}
+
+/// Renders one frame as a PNG file's bytes.
+pub fn render_still<F: Film>(film: F, voice: Voice, number: u64, blur: u64) -> Vec<u8> fails { RenderError, image.Error } {
+    let r = film.reel()
+    r.check()?
+    if number >= r.frames { fail .NoSuchFrame { last: r.frames - 1 } }
+    image.png_encode(image.Image { w: r.w, h: r.h, pixels: render_frame(film, voice, number, blur) })?
+}
+
+priv fn ffmpeg_args(r: Reel, out: str, audio: str) -> Vec<str> {
+    let a: Vec<str> = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
+    a.append_move(["-f", "rawvideo", "-pix_fmt", "rgba", "-s", "${r.w}x${r.h}", "-r", "${r.fps}", "-i", "-"])
+    if !audio.is_empty() { a.append_move(["-i", audio.clone(), "-c:a", "aac", "-b:a", "192k", "-shortest"]) }
+    a.append_move(["-vf", "scale=out_color_matrix=bt709:out_range=tv", "-c:v", "libx264", "-preset", "medium", "-crf", "16"])
+    a.append_move(["-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"])
+    a.append_move(["-movflags", "+faststart", out.clone()])
+    a
+}
+
+/// Renders the whole film to an MP4 at `out`, replacing any file there. Frames are drawn in
+/// parallel, a small batch at a time, and written in order.
+pub fn render_video<F: Film + std.Shareable>(film: F, voice: Voice, out: str, audio: str, blur: u64)
+    needs { std.sys.Process, std.sys.Stdio, std.tasks.Tasks }
+    fails { RenderError, std.sys.IoError }
+{
+    let r = film.reel()
+    r.check()?
+    let child = std.sys.spawn_stdin(std.sys.argv_command(ffmpeg_args(r, out, audio)))?
+    let width = std.num.clamp(std.tasks.Tasks.width(), 1, 16)
+    let at: u64 = 0
+    let broken = false
+    while at < r.frames && !broken {
+        let end = std.num.min(at + width, r.frames)
+        let batch: Vec<u64> = []
+        for n in at..end { batch.push(n) }
+        let frames = std.tasks.par_map(batch, { n => render_frame(film, voice, n, blur) })
+        for px in frames {
+            // A failed write means FFmpeg quit; its log below says why.
+            if !broken && (try child.write_all(px)) is .Err(_) { broken = true }
+        }
+        at = end
+        std.sys.Stdio.eprintln("hemo: frame $at / ${r.frames}")
+    }
+    let done = std.sys.PipeChild.close(move child)?
+    if broken || !(done.status is .Code(0)) { fail .Ffmpeg { log: done.stderr.clone() } }
+}

@@ -1,0 +1,32 @@
+/// Muscle: movement. Pure functions from time to a value.
+namespace hemo
+
+pub fn clamp01(x: f32) -> f32 { std.f32.max(0.0, std.f32.min(1.0, x)) }
+
+pub fn lerp(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+
+/// Maps `t` from `[t0, t1]` to `[a, b]`, holding the end values outside the range.
+pub fn interpolate(t: f32, t0: f32, t1: f32, a: f32, b: f32) -> f32 {
+    if t1 <= t0 { return if t < t0 { a } else { b } }
+    lerp(a, b, clamp01((t - t0) / (t1 - t0)))
+}
+
+/// Like `interpolate`, shaped by an easing curve.
+pub fn ease(t: f32, t0: f32, t1: f32, a: f32, b: f32, curve: motion.Ease) -> f32 {
+    lerp(a, b, motion.ease_at(curve, interpolate(t, t0, t1, 0.0, 1.0)))
+}
+
+/// A spring from 0 to 1 that starts at frame `start`. `bounce` is 0 (none) to below 1.
+pub fn spring(now: f32, fps: f32, start: f32, seconds: f32, bounce: f32) -> f32 {
+    if now <= start { return 0.0 }
+    motion.sample(motion.Spring { duration: seconds, bounce }, 0.0, 0.0, 1.0, (now - start) / fps).x
+}
+
+/// Repeatable noise in `[0, 1)`, so a film looks the same on every render.
+@overflow(wrap)
+pub fn random(seed: u32) -> f32 {
+    let x = seed * 747796405u32 + 2891336453u32
+    x = ((x >> ((x >> 28u32) + 4u32)) ^ x) * 277803737u32
+    x = (x >> 22u32) ^ x
+    (x >> 8u32).to_f32() / 16777216.0
+}

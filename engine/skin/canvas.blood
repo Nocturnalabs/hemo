@@ -1,0 +1,165 @@
+/// Skin: the canvas films draw on.
+namespace hemo
+
+/// How new color meets the color below it. `Add` brightens, which suits glows.
+@derive(Copy, Eq)
+pub enum Blend { Over, Add }
+
+/// Where and how a group is drawn. Rotation is in degrees, around the group's origin.
+@derive(Copy)
+pub struct Pose {
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+    pub scale: f32 = 1.0
+    pub rotate: f32 = 0.0
+    pub alpha: f32 = 1.0
+}
+
+/// An opaque RGBA image plus the current transform, opacity and blend mode.
+pub struct Canvas {
+    pub w: u64
+    pub h: u64
+    pub pixels: Vec<u8>
+    pub mat: Mat = Mat {}
+    pub alpha: f32 = 1.0
+    pub blend: Blend = Blend.Over
+    priv raster: Raster
+}
+
+pub fn Canvas.new(w: u32, h: u32) -> Canvas {
+    let cw = w.to_u64()
+    let ch = h.to_u64()
+    let c = Canvas { w: cw, h: ch, pixels: Vec.filled(cw * ch * 4, 0), raster: Raster.new(cw, ch) }
+    c.clear(hex(0x000000))
+    c
+}
+
+/// Covers the whole canvas with one opaque color.
+pub fn Canvas.clear(mut c: Canvas, color: Color) {
+    let r = to_byte(color.r)
+    let g = to_byte(color.g)
+    let b = to_byte(color.b)
+    for i in 0..c.w * c.h {
+        c.pixels[i * 4] = r
+        c.pixels[i * 4 + 1] = g
+        c.pixels[i * 4 + 2] = b
+        c.pixels[i * 4 + 3] = 255
+    }
+}
+
+pub fn Canvas.fill(mut c: Canvas, path: Path, paint: Paint) {
+    for pts in flatten(path, c.mat, true) { c.raster.contour(pts) }
+    c.raster.resolve()
+    c.composite(paint)
+}
+
+/// Strokes the part of `path` between `from` and `to` (0 to 1 of its length), with round ends.
+/// Animating `to` draws the line on.
+pub fn Canvas.stroke(mut c: Canvas, path: Path, width: f32, paint: Paint, from: f32 = 0.0, to: f32 = 1.0) {
+    let lines = flatten(path, c.mat, false)
+    let total: f32 = 0.0
+    for pts in lines {
+        for i in 1..pts.len() { total += std.f32.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y) }
+    }
+    let start = clamp01(from) * total
+    let end = clamp01(to) * total
+    let radius = width / 2.0 * std.f32.sqrt(std.f32.abs(c.mat.det()))
+    if end <= start || radius <= 0.0 { return }
+    let walked: f32 = 0.0
+    for pts in lines {
+        for i in 1..pts.len() {
+            let a = pts[i - 1]
+            let b = pts[i]
+            let len = std.f32.hypot(b.x - a.x, b.y - a.y)
+            let s0 = std.f32.max(start, walked)
+            let s1 = std.f32.min(end, walked + len)
+            if len > 0.0 && s1 > s0 {
+                let t0 = (s0 - walked) / len
+                let t1 = (s1 - walked) / len
+                c.capsule(pt(lerp(a.x, b.x, t0), lerp(a.y, b.y, t0)), pt(lerp(a.x, b.x, t1), lerp(a.y, b.y, t1)), radius)
+            }
+            walked += len
+        }
+    }
+    c.composite(paint)
+}
+
+/// One stroked piece: a segment with round caps, as a single contour.
+priv fn Canvas.capsule(mut c: Canvas, a: Pt, b: Pt, r: f32) {
+    let angle = std.f32.atan2(b.y - a.y, b.x - a.x)
+    let n: u64 = std.num.clamp(std.f32.ceil(std.f32.sqrt(r) * 3.0).to_u64(), 4, 32)
+    let pts: Vec<Pt> = []
+    for side in 0..2u64 {
+        let o = if side == 0 { b } else { a }
+        let base = angle - 1.5707964 + side.to_f32() * 3.1415927
+        for i in 0..=n {
+            let (s, k) = std.f32.sin_cos(base + 3.1415927 * i.to_f32() / n.to_f32())
+            pts.push(pt(o.x + k * r, o.y + s * r))
+        }
+    }
+    let first = pts[0]
+    pts.push(first)
+    c.raster.contour(pts)
+    c.raster.resolve()
+}
+
+/// Blends the rasterized shape into the image and empties the rasterizer.
+priv fn Canvas.composite(mut c: Canvas, paint: Paint) {
+    let inv = c.mat.inverse()
+    let solid = paint is .Solid(_)
+    let color = paint_at(paint, 0.0, 0.0)
+    for y in c.raster.my0..c.raster.my1 {
+        for x in c.raster.mx0..c.raster.mx1 {
+            let at = y * c.w + x
+            let cover = c.raster.mask[at]
+            c.raster.mask[at] = 0.0
+            if cover < 0.002 { continue }
+            if !solid {
+                if inv is .Some(m) {
+                    let p = m.apply(pt(x.to_f32() + 0.5, y.to_f32() + 0.5))
+                    color = paint_at(paint, p.x, p.y)
+                }
+            }
+            let a = cover * color.a * c.alpha
+            if a <= 0.0 { continue }
+            let keep: f32 = if c.blend is .Add { 1.0 } else { 1.0 - a }
+            let i = at * 4
+            c.pixels[i] = blend_byte(c.pixels[i], color.r, a, keep)
+            c.pixels[i + 1] = blend_byte(c.pixels[i + 1], color.g, a, keep)
+            c.pixels[i + 2] = blend_byte(c.pixels[i + 2], color.b, a, keep)
+        }
+    }
+    c.raster.reset()
+}
+
+@inline
+priv fn blend_byte(under: u8, over: f32, a: f32, keep: f32) -> u8 {
+    std.f32.min(under.to_f32() * keep + over * a * 255.0 + 0.5, 255.0).to_u8()
+}
+
+priv fn to_byte(x: f32) -> u8 { (clamp01(x) * 255.0 + 0.5).to_u8() }
+
+/// The transform that scales, then rotates, then moves.
+pub fn Pose.to_mat(p: Pose) -> Mat {
+    let (s, k) = std.f32.sin_cos(p.rotate * 0.017453292)
+    Mat { a: k * p.scale, b: s * p.scale, c: -s * p.scale, d: k * p.scale, e: p.x, f: p.y }
+}
+
+/// Draws `body` moved, scaled, rotated and faded as one group.
+pub fn Frame.group(mut f: Frame, pose: Pose, body: (mut Frame) -> ()) {
+    let mat = f.canvas.mat
+    let alpha = f.canvas.alpha
+    f.canvas.mat = mat.then(pose.to_mat())
+    f.canvas.alpha = alpha * clamp01(pose.alpha)
+    body(mut f)
+    f.canvas.mat = mat
+    f.canvas.alpha = alpha
+}
+
+/// Draws `body` with additive light.
+pub fn Frame.glow(mut f: Frame, body: (mut Frame) -> ()) {
+    let blend = f.canvas.blend
+    f.canvas.blend = .Add
+    body(mut f)
+    f.canvas.blend = blend
+}

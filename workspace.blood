@@ -1,0 +1,4 @@
+Workspace {
+    members: ["engine", "films/*"]
+    toolchain: "0.0.30"
+}

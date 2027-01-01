@@ -1,0 +1,119 @@
+/// Skin: the anti-aliased rasterizer. Edges add signed area to an accumulation buffer, and a
+/// running sum across each row turns that into exact pixel coverage. `resolve` folds the coverage
+/// into a mask by maximum, so overlapping pieces of one stroke keep their smooth edges.
+namespace hemo
+
+pub struct Raster {
+    priv w: u64
+    priv h: u64
+    priv acc: Vec<f32>
+    priv x0: u64
+    priv x1: u64
+    priv y0: u64
+    priv y1: u64
+    priv mask: Vec<f32>
+    priv mx0: u64
+    priv mx1: u64
+    priv my0: u64
+    priv my1: u64
+}
+
+pub fn Raster.new(w: u64, h: u64) -> Raster {
+    Raster { w, h, acc: Vec.filled((w + 2) * h, 0.0), x0: w, x1: 0, y0: h, y1: 0, mask: Vec.filled(w * h, 0.0), mx0: w, mx1: 0, my0: h, my1: 0 }
+}
+
+/// Adds one closed contour.
+pub fn Raster.contour(mut r: Raster, pts: [Pt]) {
+    for i in 1..pts.len() { r.edge(pts[i - 1], pts[i]) }
+}
+
+priv fn Raster.edge(mut r: Raster, p: Pt, q: Pt) {
+    if p.y == q.y { return }
+    let dir: f32 = if p.y < q.y { 1.0 } else { -1.0 }
+    let a = if p.y < q.y { p } else { q }
+    let b = if p.y < q.y { q } else { p }
+    let wf = r.w.to_f32()
+    let hf = r.h.to_f32()
+    if b.y <= 0.0 || a.y >= hf { return }
+    let slope = (b.x - a.x) / (b.y - a.y)
+    let top = std.f32.max(a.y, 0.0)
+    let bottom = std.f32.min(b.y, hf)
+    let first = std.f32.floor(top).to_u64()
+    let last = std.num.min(std.f32.ceil(bottom).to_u64(), r.h)
+    r.y0 = std.num.min(r.y0, first)
+    r.y1 = std.num.max(r.y1, last)
+    let stride = r.w + 2
+    for y in first..last {
+        let ya = std.f32.max(top, y.to_f32())
+        let yb = std.f32.min(bottom, (y + 1).to_f32())
+        let dy = yb - ya
+        if dy <= 0.0 { continue }
+        let d = dy * dir
+        let xa = std.f32.max(0.0, std.f32.min(wf, a.x + (ya - a.y) * slope))
+        let xb = std.f32.max(0.0, std.f32.min(wf, a.x + (yb - a.y) * slope))
+        let lo = std.f32.min(xa, xb)
+        let hi = std.f32.max(xa, xb)
+        let c0 = std.f32.floor(lo).to_u64()
+        let c1 = std.num.max(std.f32.ceil(hi).to_u64(), c0 + 1)
+        r.x0 = std.num.min(r.x0, c0)
+        r.x1 = std.num.max(r.x1, std.num.min(c1 + 1, r.w))
+        let row = y * stride
+        if c1 == c0 + 1 {
+            // The edge stays in one column: split its area between this pixel and the next.
+            let mid = (lo + hi) / 2.0 - c0.to_f32()
+            r.acc[row + c0] += d * (1.0 - mid)
+            r.acc[row + c0 + 1] += d * mid
+        } else {
+            // Covered area left of x grows quadratically while the edge crosses a pixel.
+            let inv = 1.0 / (hi - lo)
+            let prev: f32 = 0.0
+            let before: f32 = 0.0
+            for c in c0..c1 {
+                let l = std.f32.max(lo, c.to_f32())
+                let h = std.f32.min(hi, (c + 1).to_f32())
+                let part = (h - l) * inv
+                let right = (c + 1).to_f32()
+                let cover = before + part * (right - (l + h) / 2.0)
+                before += part
+                r.acc[row + c] += d * (cover - prev)
+                prev = cover
+            }
+            r.acc[row + c1] += d * (1.0 - prev)
+        }
+    }
+}
+
+/// Turns the contours added so far into coverage and merges it into the mask.
+pub fn Raster.resolve(mut r: Raster) {
+    let stride = r.w + 2
+    for y in r.y0..r.y1 {
+        let sum: f32 = 0.0
+        let row = y * stride
+        for x in r.x0..r.x1 {
+            sum += r.acc[row + x]
+            r.acc[row + x] = 0.0
+            let i = y * r.w + x
+            r.mask[i] = std.f32.max(r.mask[i], std.f32.min(std.f32.abs(sum), 1.0))
+        }
+        // Edges may also have written just right of the last visible column.
+        r.acc[row + r.x1] = 0.0
+        r.acc[row + r.w] = 0.0
+        r.acc[row + r.w + 1] = 0.0
+    }
+    r.mx0 = std.num.min(r.mx0, r.x0)
+    r.mx1 = std.num.max(r.mx1, r.x1)
+    r.my0 = std.num.min(r.my0, r.y0)
+    r.my1 = std.num.max(r.my1, r.y1)
+    r.x0 = r.w
+    r.x1 = 0
+    r.y0 = r.h
+    r.y1 = 0
+}
+
+/// Forgets the mask's bounds once its pixels have been used and zeroed.
+pub fn Raster.reset(mut r: Raster) {
+    r.mx0 = r.w
+    r.mx1 = 0
+    r.my0 = r.h
+    r.my1 = 0
+}

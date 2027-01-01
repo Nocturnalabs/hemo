@@ -1,0 +1,46 @@
+/// Skin: colors and paints.
+namespace hemo
+
+/// Straight-alpha sRGB, each channel from 0 to 1.
+@derive(Copy, Eq)
+pub struct Color { pub r: f32, pub g: f32, pub b: f32, pub a: f32 = 1.0 }
+
+/// `hex(0xff2d46)` is an opaque color.
+pub fn hex(rgb: u32) -> Color {
+    Color {
+        r: ((rgb >> 16u32) & 255u32).to_f32() / 255.0
+        g: ((rgb >> 8u32) & 255u32).to_f32() / 255.0
+        b: (rgb & 255u32).to_f32() / 255.0
+    }
+}
+
+pub fn Color.fade(c: Color, a: f32) -> Color { Color { a: c.a * clamp01(a), ..c } }
+
+pub fn Color.mix(a: Color, b: Color, t: f32) -> Color {
+    Color { r: lerp(a.r, b.r, t), g: lerp(a.g, b.g, t), b: lerp(a.b, b.b, t), a: lerp(a.a, b.a, t) }
+}
+
+/// How a shape is filled. Points are in the shape's own coordinates.
+@derive(Copy)
+pub enum Paint {
+    Solid(Color)
+    Linear { from: Pt, to: Pt, a: Color, b: Color }
+    Radial { center: Pt, radius: f32, a: Color, b: Color }
+}
+
+priv fn paint_at(p: Paint, x: f32, y: f32) -> Color {
+    match p {
+        .Solid(c) => c
+        .Linear { from, to, a, b } => {
+            let dx = to.x - from.x
+            let dy = to.y - from.y
+            let d = dx * dx + dy * dy
+            if d <= 0.0 { return b }
+            Color.mix(a, b, clamp01(((x - from.x) * dx + (y - from.y) * dy) / d))
+        }
+        .Radial { center, radius, a, b } => {
+            if radius <= 0.0 { return b }
+            Color.mix(a, b, clamp01(std.f32.hypot(x - center.x, y - center.y) / radius))
+        }
+    }
+}
