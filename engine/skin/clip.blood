@@ -104,7 +104,7 @@ pub fn Album.load_clips(mut a: Album, names: Vec<str>, r: Reel) needs { std.sys.
         let matrix = if !named && height >= 720 { "bt709" } else { "auto" }
         let ears = run_tool(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=index", "-of", "default=nw=1", name.clone()])?
         let frames = std.num.max((seconds * r.fps.to_f64() + 0.01).to_u64(), 1)
-        let key = cache_key("1|$matrix|$name|${stat.len}|${stat.modified.ns}|${r.w}x${r.h}|${r.fps}")
+        let key = cache_key("2|$matrix|$name|${stat.len}|${stat.modified.ns}|${r.w}x${r.h}|${r.fps}")
         a.clips.push(Clip { name: name.clone(), frames, dir: "out/.clips/$key", matrix, track: a.tracks.len() })
         a.tracks.push(Track { name: name.clone(), seconds: frames.to_f64() / r.fps.to_f64(), loud: ears.stdout.contains("index="), alone: false })
     }
@@ -112,16 +112,17 @@ pub fn Album.load_clips(mut a: Album, names: Vec<str>, r: Reel) needs { std.sys.
 
 priv fn cut_args(c: Clip, r: Reel, block: u64, dir: str) -> Vec<str> {
     let start = block * BLOCK
-    // Begin a second early, so the first picture is the right one and not merely the next one.
-    let early: u64 = if start > 0 { 1 } else { 0 }
     let size = "scale=w='max(1,trunc(iw*sar))':h=ih,setsar=1,scale=w='min(iw,${r.w})':h='min(ih,${r.h})':force_original_aspect_ratio=increase:in_color_matrix=${c.matrix}:out_color_matrix=bt601:out_range=pc"
-    let a: Vec<str> = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", "${start - early}", "-t", "${BLOCK + early + 1}", "-i", c.name.clone()]
-    a.append_move(["-map", "0:v:0", "-vf", "fps=${r.fps}:start_time=0,trim=start_frame=${early * r.fps.to_u64()},$size,format=yuvj420p"])
+    // Reading starts at the key picture before `start`, and `fps` then begins with whatever still shows at
+    // `start`. A screen recording may not have had a new picture for a long time.
+    let a: Vec<str> = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-noaccurate_seek", "-ss", "$start", "-i", c.name.clone()]
+    a.append_move(["-map", "0:v:0", "-vf", "fps=${r.fps}:start_time=0,$size,format=yuvj420p"])
     a.append_move(["-fps_mode", "passthrough", "-frames:v", "${BLOCK * r.fps.to_u64()}", "-q:v", "2", "-start_number", "0", "$dir/%d.jpg"])
     a
 }
 
-/// Cuts the blocks that `wants` touches and that are not on disk yet.
+/// Cuts the blocks that `wants` touches and that are not on disk yet. Where a block has no pictures, because
+/// they end before it, the one before it is needed too.
 priv fn cut_clips(album: Shared<Album>, r: Reel, wants: Vec<Want>)
     needs { std.sys.Fs, std.sys.Process, std.sys.Stdio }
     fails { RenderError, std.sys.IoError }
@@ -132,21 +133,33 @@ priv fn cut_clips(album: Shared<Album>, r: Reel, wants: Vec<Want>)
         let b = Want { clip: w.clip, number: w.number / per }
         if !blocks.contains(b) { blocks.push(b) }
     }
-    for b in blocks {
+    let next: u64 = 0
+    while next < blocks.len() {
+        let b = blocks[next]
+        next += 1
         let c = album.with { a => Clip { name: a.clips[b.clip].name.clone(), frames: a.clips[b.clip].frames, dir: a.clips[b.clip].dir.clone(), matrix: a.clips[b.clip].matrix.clone(), track: 0 } }
         let done = "${c.dir}/${b.number}"
-        if std.sys.Fs.exists(done)? { continue }
-        std.sys.Stdio.eprintln("hemo: reading ${c.name} from ${b.number * BLOCK} s")
-        // Work under another name, so a stopped run never leaves a half-filled block behind.
-        let work = "$done-${std.sys.Process.pid()}"
-        std.sys.Fs.make_dir_all(work)?
-        let said = run_tool(cut_args(c, r, b.number, work))?
-        if !(said.status is .Code(0)) {
-            std.sys.Fs.remove_tree(work)?
-            fail RenderError.Ffmpeg { log: said.stderr.clone() }
-        }
-        if std.sys.Fs.exists(done)? { std.sys.Fs.remove_tree(work)? } else { std.sys.Fs.rename(work, done)? }
+        if !std.sys.Fs.exists(done)? { cut_block(c, r, b.number, done)? }
+        let before = Want { clip: b.clip, number: std.num.max(b.number, 1) - 1 }
+        if !std.sys.Fs.exists("$done/0.jpg")? && !blocks.contains(before) { blocks.push(before) }
     }
+}
+
+/// Cuts one block into the folder `done`.
+priv fn cut_block(c: Clip, r: Reel, number: u64, done: str)
+    needs { std.sys.Fs, std.sys.Process, std.sys.Stdio }
+    fails { RenderError, std.sys.IoError }
+{
+    std.sys.Stdio.eprintln("hemo: reading ${c.name} from ${number * BLOCK} s")
+    // Work under another name, so a stopped run never leaves a half-filled block behind.
+    let work = "$done-${std.sys.Process.pid()}"
+    std.sys.Fs.make_dir_all(work)?
+    let said = run_tool(cut_args(c, r, number, work))?
+    if !(said.status is .Code(0)) {
+        std.sys.Fs.remove_tree(work)?
+        fail RenderError.Ffmpeg { log: said.stderr.clone() }
+    }
+    if std.sys.Fs.exists(done)? { std.sys.Fs.remove_tree(work)? } else { std.sys.Fs.rename(work, done)? }
 }
 
 /// Decodes the pictures in `wants` that `shots` does not hold yet.
@@ -159,12 +172,15 @@ priv fn load_shots(album: Shared<Album>, r: Reel, wants: Vec<Want>, mut shots: V
         let (name, dir) = album.with { a => (a.clips[want.clip].name.clone(), a.clips[want.clip].dir.clone()) }
         let block = want.number / per
         let at = want.number % per
-        // Some files claim to be a little longer than their last picture.
+        // Some files claim to be longer than their last picture, often because their sound is.
         let bytes: Vec<u8> = []
         while true {
             bytes = std.sys.Fs.read("$dir/$block/$at.jpg") catch { std.sys.IoError { .. } => [] }
-            if bytes.len() > 0 || at == 0 { break }
-            at -= 1
+            if bytes.len() > 0 || (at == 0 && block == 0) { break }
+            if at > 0 { at -= 1 } else {
+                block -= 1
+                at = per - 1
+            }
         }
         let picture = Picture.decode(bytes) catch { _ => fail RenderError.BadClip { name: move name } }
         shots.push(Shot { want, picture: move picture })

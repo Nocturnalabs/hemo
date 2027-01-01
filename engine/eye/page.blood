@@ -69,8 +69,13 @@ const BUDGET = 400e6, LANES = 5
 let film = null, at = 0, playing = false, loop = true, scene = -1, quality = 1, ratio = 0
 let cache = new Map(), busy = new Map(), epoch = 0, last = 0, carry = 0, shown = -1, sound = null, dirty = true
 
-const range = () => scene < 0 ? [0, film.frames - 1]
-  : [film.scenes[scene].from, Math.min(film.frames, film.scenes[scene].from + film.scenes[scene].len) - 1]
+// A scene may begin before the film, between two frames, or run past the end.
+const range = () => {
+  const s = film.scenes[scene], last = film.frames - 1
+  if (!s) return [0, last]
+  const a = Math.max(0, Math.min(last, Math.ceil(s.from)))
+  return [a, Math.max(a, Math.min(last, Math.ceil(s.from + s.len) - 1))]
+}
 const say = (text, bad) => { $('state').textContent = text; $('state').className = bad ? 'bad' : '' }
 const full = () => film.sizes[ratio]
 const size = () => [Math.max(1, Math.floor(full().w / quality)), Math.max(1, Math.floor(full().h / quality))]

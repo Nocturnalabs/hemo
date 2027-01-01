@@ -42,7 +42,7 @@ priv fn read_time(s: str) -> Option<f32> {
     .Some(total)
 }
 
-/// Leaves out tags such as `<i>`, `</i>` and `{\an8}`. Any other `<` or `{` is text.
+/// Leaves out tags such as `<i>`, `</i>`, `<00:01.500>` and `{\an8}`. Any other `<` or `{` is text.
 priv fn untag(s: str) -> str {
     let codes: Vec<u32> = []
     for ch in s.chars() {
@@ -54,7 +54,7 @@ priv fn untag(s: str) -> str {
     while at < codes.len() {
         let next: u32 = if at + 1 < codes.len() { codes[at + 1] } else { 0 }
         let letter = (next >= 65 && next <= 90) || (next >= 97 && next <= 122)
-        let close: u32 = if codes[at] == 60 && (letter || next == 47) { 62 } else if codes[at] == 123 && next == 92 { 125 } else { 0 }
+        let close: u32 = if codes[at] == 60 && (letter || next == 47 || is_word_time(codes, at + 1)) { 62 } else if codes[at] == 123 && next == 92 { 125 } else { 0 }
         let end = at
         if close > 0 {
             while end < codes.len() && codes[end] != close { end += 1 }
@@ -69,10 +69,27 @@ priv fn untag(s: str) -> str {
     out
 }
 
+/// Whether the time of one word, such as `00:01.500>`, starts at `at`.
+priv fn is_word_time(codes: [u32], at: u64) -> bool {
+    let inside = ""
+    let end = at
+    while end < codes.len() && codes[end] != 62 {
+        std.text.push_scalar(mut inside, codes[end])
+        end += 1
+    }
+    end < codes.len() && read_time(inside) is .Some(_)
+}
+
+/// The signs that WebVTT has to write in another way.
+priv fn unescape(s: str) -> str {
+    s.replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " ").replace("&lrm;", "").replace("&rlm;", "").replace("&amp;", "&")
+}
+
 /// Reads an SRT or WebVTT file. Fails with the line number of a timing it cannot read, or with
 /// line 0 when there are no subtitles at all.
 pub fn read_cues(source: str) -> Vec<Cue> fails { BadCue } {
     let cues: Vec<Cue> = []
+    let web = (source.strip_prefix("\u{feff}") ?? source).starts_with("WEBVTT")
     let lines: Vec<str> = []
     for line in source.split("\n") { lines.push(line.trim().clone()) }
     let at: u64 = 0
@@ -83,12 +100,12 @@ pub fn read_cues(source: str) -> Vec<Cue> fails { BadCue } {
         }
         let halves = lines[at].split("-->")
         // WebVTT may put settings after the end time.
-        let end = halves[1].trim().split(" ")
+        let end = halves[1].replace("\t", " ").trim().split(" ")
         let (.Some(from), .Some(to)) = (read_time(halves[0].trim()), read_time(end[0])) else { fail BadCue { line: at + 1 } }
         at += 1
         let words: Vec<str> = []
         while at < lines.len() && !lines[at].is_empty() {
-            words.push(untag(lines[at]))
+            words.push(if web { unescape(untag(lines[at])) } else { untag(lines[at]) })
             at += 1
         }
         if words.len() > 0 && to > from { cues.push(Cue { from, to, words: std.text.join(words, "\n") }) }

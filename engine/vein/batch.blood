@@ -16,11 +16,11 @@ pub fn run_data<F: Film + std.Json + std.Shareable>(sample: F) -> u8
         let o = cli.parse<Options>(std.os.args())?
         if o.data.is_empty() {
             if o.pick is .Some(_) { return complain("--pick chooses from a --data file") }
-            return make(sample, o, o.out)
+            return make(sample, o, out_file(o))
         }
         let bytes = std.sys.Fs.read(o.data)?
         let text = bytes.to_str() catch { std.Malformed { .. } => return complain("'${o.data}' is not UTF-8 text") }
-        let all = read_versions<F>(text, o.out)?
+        let all = read_versions<F>(text, out_file(o))?
         // The studio shows one version at a time.
         let only: Option<u64> = if o.studio { Option.Some(o.pick ?? 1) } else { o.pick }
         if only is .Some(n) {

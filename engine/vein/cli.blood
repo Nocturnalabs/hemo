@@ -3,8 +3,8 @@ namespace hemo
 
 @derive(cli.Command)
 pub struct Options {
-    @cli.Command(short: "o", help: "Output file (.mp4, or .png with --still)", default: "out/film.mp4")
-    out: str
+    @cli.Command(short: "o", help: "Output file; out/film.mp4 by default, or out/film.png with --still")
+    out: Option<str>
     @cli.Command(help: "Render only this frame, as a PNG")
     still: Option<u64>
     @cli.Command(help: "Motion blur samples per frame, 1 to 16", default: "1")
@@ -23,13 +23,19 @@ pub struct Options {
     port: u16
 }
 
+/// The file that `-o` names, or the usual one.
+priv fn out_file(o: Options) -> str {
+    if o.out is .Some(name) { return name.clone() }
+    if o.still is .Some(_) { "out/film.png" } else { "out/film.mp4" }
+}
+
 /// Parses the command line, renders `film` and returns the exit code.
 pub fn run<F: Film + std.Shareable>(film: F) -> u8
     needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.tasks.Tasks }
 {
     let o = cli.parse<Options>(std.os.args()) catch { cli.Usage { message, usage, code, kind } => return cli.report(cli.Usage { message, usage, code, kind }) }
     if !o.data.is_empty() || o.pick is .Some(_) { return complain("this film takes no data; start it with hemo.run_data") }
-    make(film, o, o.out)
+    make(film, o, out_file(o))
 }
 
 /// Exports `film` once for every aspect ratio asked for, or opens the first one in the studio.
@@ -76,6 +82,10 @@ priv fn make_one<F: Film + std.Shareable>(film: F, r: Reel, o: Options, out: str
         let timer = std.time.Timer.start()
         let dir = std.path.parent(out) ?? ""
         if !dir.is_empty() { std.sys.Fs.make_dir_all(dir)? }
+        let own = files_of(film)
+        if !o.audio.is_empty() { own.push(o.audio.clone()) }
+        if !o.data.is_empty() { own.push(o.data.clone()) }
+        if same_file(out, own)? is .Some(name) { return complain("'$out' is the film's own file '$name'; choose another name with -o") }
         if o.still is .Some(n) {
             std.sys.Fs.write(out, render_still(film, r, voice, album, n, o.blur)?)?
         } else {
@@ -96,6 +106,16 @@ priv fn make_one<F: Film + std.Shareable>(film: F, r: Reel, o: Options, out: str
         RenderError.UnlistedFile { name } => complain("'$name' is used but not listed in the film's pictures(), captions(), clips(), sounds() or voices()")
         image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit { .. } => complain("the PNG could not be encoded")
     }
+}
+
+/// The first of `names` that is the same file as `out`, however either is written.
+priv fn same_file(out: str, names: Vec<str>) -> Option<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !std.sys.Fs.exists(out)? { return .None }
+    let .Some(id) = std.sys.Fs.stat(out)?.file_id() else { return .None }
+    for name in names {
+        if std.sys.Fs.stat(name)?.file_id() is .Some(other) { if other == id { return .Some(name.clone()) } }
+    }
+    .None
 }
 
 priv fn complain(text: str) -> u8 needs { std.sys.Stdio } {

@@ -44,6 +44,82 @@ test "a clip's picture and sound change at the same moment" {
     }
 }
 
+priv const SLOW: str = "out/.clips/slow.mkv"
+
+/// Plays 24 seconds of a file that holds 20 seconds of pictures and 24 of sound.
+@derive(Copy)
+priv struct SlowFilm {}
+
+impl Film for SlowFilm {
+    fn reel(film: SlowFilm) -> Reel { Reel { w: 64, h: 64, fps: 30, frames: 720 } }
+    fn clips(film: SlowFilm) -> Vec<str> { [SLOW] }
+    fn draw(film: SlowFilm, mut f: Frame) { f.clip(SLOW, 0.0, 0.0, f.w, f.h, Look {}, Cut {}) }
+}
+
+test "a clip whose picture rarely changes, or ends before its sound, shows the right picture" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        std.sys.Fs.make_dir_all("out/.clips")?
+        // Like a screen recording: dark at 0 s, grey at 5 s, white at 15 s, and nothing in between.
+        let made = run_tool([
+            "ffmpeg", "-loglevel", "error", "-y"
+            "-f", "lavfi", "-i", "color=black:size=64x64:rate=1:duration=20,drawbox=color=gray:t=fill:enable='gte(n,5)',drawbox=color=white:t=fill:enable='gte(n,15)',select='eq(n,0)+eq(n,5)+eq(n,15)+eq(n,19)'"
+            "-f", "lavfi", "-i", "sine=d=24"
+            "-fps_mode", "vfr", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-c:a", "aac", SLOW
+        ])?
+        assert made.status is .Code(0)
+        let film = SlowFilm {}
+        let voice = Voice.load()?
+        let files = Album.new()
+        files.load_clips(film.clips(), film.reel())?
+        let album = Shared.new(move files)
+        defer Shared.release(move album)
+        // Just the last seconds, so that the pictures before them are not on disk yet.
+        let _ = prepare_clips(film, film.reel(), voice, album, 700, 720)?
+        assert render_frame(film, film.reel(), voice, album, 715, 1)?[0] > 225
+        let _ = prepare_clips(film, film.reel(), voice, album, 0, 720)?
+        for (second, low, high) in [(1u64, 0u8, 30u8), (7, 100, 155), (12, 100, 155), (14, 100, 155), (16, 225, 255), (23, 225, 255)] {
+            let light = render_frame(film, film.reel(), voice, album, second * 30, 1)?[0]
+            assert light >= low && light <= high
+        }
+    }
+}
+
+test "an export never replaces one of the film's own files" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        std.sys.Fs.make_dir_all("out/.clips")?
+        let own = "out/.clips/own.png"
+        let pixels: Vec<u8> = Vec.filled(64, 255)
+        std.sys.Fs.write(own, image.png_encode(image.Image { w: 4, h: 4, pixels: move pixels })?)?
+        let before = std.sys.Fs.read(own)?
+        let o = Options { out: .None, still: .Some(0), blur: 1, audio: "", data: "", pick: .None, ratio: "", studio: false, port: 4477 }
+        // The same file by another name.
+        assert make(OwnFilm {}, o, "out/../out/.clips/own.png") == 1
+        assert std.sys.Fs.read(own)? == before
+        assert make(OwnFilm {}, o, "out/.clips/other.png") == 0
+        o.audio = own.clone()
+        assert make(Shapes {}, o, own) == 1
+        assert std.sys.Fs.read(own)? == before
+    }
+}
+
+@derive(Copy)
+priv struct OwnFilm {}
+
+impl Film for OwnFilm {
+    fn reel(film: OwnFilm) -> Reel { Reel { w: 64, h: 32, frames: 1 } }
+    fn pictures(film: OwnFilm) -> Vec<str> { ["out/.clips/own.png"] }
+    fn draw(film: OwnFilm, mut f: Frame) { f.image("out/.clips/own.png", 0.0, 0.0, f.w, f.h, Look {}) }
+}
+
+test "a still does not land on the film's MP4" {
+    let o = Options { out: .None, still: .None, blur: 1, audio: "", data: "", pick: .None, ratio: "", studio: false, port: 4477 }
+    assert out_file(o) == "out/film.mp4"
+    o.still = .Some(5)
+    assert out_file(o) == "out/film.png"
+    o.out = .Some("out/a.png")
+    assert out_file(o) == "out/a.png"
+}
+
 priv const BEEP: str = "out/.clips/beep.wav"
 
 /// Plays half a second of tone from its silent start, in a scene that begins at frame 15.
