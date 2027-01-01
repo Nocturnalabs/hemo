@@ -1,0 +1,127 @@
+/// Daily Menu: a vertical ad for one drink. The same film makes a video for every drink in a JSON file.
+namespace daily_menu
+
+priv const INK: u32 = 0x2b2320
+priv const CREAM: u32 = 0xfbf3e6
+/// The glass stands on this line.
+priv const TABLE: f32 = 960.0
+
+/// Every field can come from the JSON file. Only those with a value here may be left out.
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct DailyMenu {
+    pub drink: str
+    pub note: str
+    pub price: str
+    /// The drink's color, as "#rrggbb".
+    pub color: str
+    pub iced: bool = false
+}
+
+impl hemo.Film for DailyMenu {
+    fn reel(film: DailyMenu) -> hemo.Reel { hemo.Reel { w: 720, h: 1280, fps: 30, frames: 150 } }
+
+    fn draw(film: DailyMenu, mut f: hemo.Frame) {
+        let tint = read_color(film.color)
+        f.canvas.clear(hemo.hex(CREAM).mix(tint, 0.22))
+        let grow = hemo.ease(f.now, 0.0, 26.0, 0.0, 1.0, motion.Ease.glide())
+        f.canvas.fill(hemo.Path.circle(360.0, 740.0, 330.0 * grow), .Solid(tint.mix(hemo.hex(CREAM), 0.45)))
+        glass(mut f, tint, film.iced)
+        words(mut f, film.drink, film.note)
+        tag(mut f, film.price)
+    }
+}
+
+/// Reads "#rrggbb"; anything else becomes coffee brown.
+priv fn read_color(text: str) -> hemo.Color {
+    let n: u32 = 0
+    let count: u32 = 0
+    for b in std.bytes.of_str(text) {
+        let digit = if b >= 48 && b <= 57 { b - 48 } else if b >= 97 && b <= 102 { b - 87 } else if b >= 65 && b <= 70 { b - 55 } else { continue }
+        if count < 6 { n = n * 16 + digit.to_u32() }
+        count += 1
+    }
+    if count == 6 { hemo.hex(n) } else { hemo.hex(0xb98458) }
+}
+
+/// Half the glass's width, `up` pixels above the table.
+priv fn half(up: f32) -> f32 { 104.0 + up * 0.1 }
+
+priv fn glass(mut f: hemo.Frame, tint: hemo.Color, iced: bool) {
+    let now = f.now
+    let pop = hemo.spring(now, f.fps, 6.0, 0.7, 0.3)
+    let level = 300.0 * hemo.ease(now, 24.0, 70.0, 0.0, 1.0, motion.Ease.CubicInOut)
+    let fps = f.fps
+    f.group(hemo.Pose { x: 360.0, y: TABLE + (1.0 - pop) * 700.0 }) { mut g =>
+        g.canvas.fill(hemo.Path.rect(-130.0, -2.0, 260.0, 20.0, 10.0), .Solid(hemo.hex(INK).fade(0.16)))
+        let body = hemo.Path.new()
+        body.move_to(-half(0.0), 0.0)
+        body.line_to(half(0.0), 0.0)
+        body.line_to(half(390.0), -390.0)
+        body.line_to(-half(390.0), -390.0)
+        body.close()
+        g.canvas.fill(body, .Solid(hemo.hex(0xffffff).fade(0.5)))
+        if level > 1.0 {
+            // The surface swings while the drink is poured and then comes to rest.
+            let swing = 13.0 * hemo.interpolate(now, 60.0, 110.0, 1.0, 0.0)
+            let drink = hemo.Path.new()
+            drink.move_to(-half(0.0) + 12.0, -12.0)
+            drink.line_to(half(0.0) - 12.0, -12.0)
+            let top = -12.0 - level
+            for i in 0..=20u32 {
+                let u = 1.0 - i.to_f32() / 10.0
+                drink.line_to(u * (half(level + 12.0) - 12.0), top + swing * std.f32.sin(u * 3.0 + now * 0.35))
+            }
+            drink.close()
+            g.canvas.fill(drink, .Linear { from: hemo.pt(0.0, -320.0), to: hemo.pt(0.0, 0.0), a: tint.mix(hemo.hex(0xffffff), 0.25), b: tint })
+        }
+        if iced {
+            for (i, x, y, turn) in [(0.0f32, -46.0f32, -292.0f32, -14.0f32), (1.0, 44.0, -272.0, 18.0), (2.0, -8.0, -212.0, 8.0)] {
+                let drop = hemo.spring(now, fps, 62.0 + i * 7.0, 0.6, 0.35)
+                let bob = 4.0 * std.f32.sin(now * 0.09 + i * 2.0)
+                g.group(hemo.Pose { x, y: y + bob - (1.0 - drop) * 900.0, rotate: turn + bob }) { mut h =>
+                    h.canvas.fill(hemo.Path.rect(-36.0, -36.0, 72.0, 72.0, 16.0), .Solid(hemo.hex(0xffffff).fade(0.55)))
+                    h.canvas.stroke(hemo.Path.rect(-36.0, -36.0, 72.0, 72.0, 16.0), 4.0, .Solid(hemo.hex(0xffffff).fade(0.8)))
+                }
+            }
+        } else {
+            let seen = hemo.interpolate(now, 66.0, 90.0, 0.0, 0.8)
+            for k in 0..3u32 {
+                let p = hemo.Path.new()
+                for i in 0..20u32 {
+                    let u = i.to_f32() / 19.0
+                    let x = (k.to_f32() - 1.0) * 56.0 + 15.0 * u * std.f32.sin(u * 6.0 - now * 0.1 + k.to_f32() * 1.7)
+                    if i == 0 { p.move_to(x, -415.0) } else { p.line_to(x, -415.0 - u * 95.0) }
+                }
+                g.canvas.stroke(p, 10.0, .Linear { from: hemo.pt(0.0, -415.0), to: hemo.pt(0.0, -510.0), a: hemo.hex(0xffffff).fade(seen), b: hemo.hex(0xffffff).fade(0.0) })
+            }
+        }
+        let rim = hemo.Path.new()
+        rim.move_to(-half(390.0), -390.0)
+        rim.line_to(-half(0.0), -4.0)
+        rim.line_to(half(0.0), -4.0)
+        rim.line_to(half(390.0), -390.0)
+        g.canvas.stroke(rim, 9.0, solid(INK))
+    }
+}
+
+priv fn solid(rgb: u32) -> hemo.Paint { .Solid(hemo.hex(rgb)) }
+
+priv fn words(mut f: hemo.Frame, drink: str, note: str) {
+    let t = hemo.ease(f.now, 14.0, 36.0, 0.0, 1.0, motion.Ease.glide())
+    f.group(hemo.Pose { x: 360.0, y: 150.0 + (1.0 - t) * 40.0, alpha: t }) { mut g =>
+        // A long name takes two lines, so the note follows wherever the name ends.
+        let lines = g.text_block(drink, 0.0, 30.0, 620.0, hemo.Type { size: 92.0, weight: .Bold, align: .Center, leading: 1.05 }, solid(INK))
+        let _ = g.text_block(note, 0.0, 10.0 + lines.to_f32() * 96.0, 600.0, hemo.Type { size: 36.0, align: .Center }, .Solid(hemo.hex(INK).fade(0.75)))
+    }
+}
+
+priv fn tag(mut f: hemo.Frame, price: str) {
+    let style = hemo.Type { size: 74.0, weight: .Bold, align: .Center }
+    let wide = f.voice.measure(price, style) + 110.0
+    let pop = hemo.spring(f.now, f.fps, 86.0, 0.5, 0.45)
+    f.group(hemo.Pose { x: 360.0, y: 1120.0, scale: pop, rotate: -3.0 }) { mut g =>
+        g.canvas.fill(hemo.Path.rect(-wide / 2.0, -66.0, wide, 132.0, 66.0), solid(INK))
+        g.text(price, 0.0, 26.0, style, solid(CREAM))
+    }
+}

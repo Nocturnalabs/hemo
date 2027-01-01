@@ -88,6 +88,12 @@ Save it as `films/hello/main.blood`, then copy `package.blood` from `films/first
 <td colspan="2" align="center"><b>Night Shift</b>, one video clip cut four ways, with music and subtitles<br><a href="films/night-shift/film.blood">code</a> · <a href="docs/night-shift.mp4">MP4 with sound</a> · <a href="films/lighthouse/film.blood">the clip is a hemo film too</a></td>
 </tr>
 <tr>
+<td colspan="2"><a href="docs/daily-menu.mp4"><img src="docs/daily-menu.webp" alt="Daily Menu: three vertical ads side by side, for a flat white, an iced matcha and a hibiscus lemonade, each with its own color, name and price"></a></td>
+</tr>
+<tr>
+<td colspan="2" align="center"><b>Daily Menu</b>, one film and a JSON file make a video for every drink<br><a href="films/daily-menu/film.blood">code</a> · <a href="films/daily-menu/assets/menu.json">data</a> · <a href="docs/daily-menu.mp4">MP4</a></td>
+</tr>
+<tr>
 <td width="50%"><a href="docs/first-beat.mp4"><img src="docs/first-beat.webp" alt="First Beat: a heartbeat line, the hemo logo, four animated cards and a closing shot"></a></td>
 <td width="50%"><a href="docs/kopi-senja.mp4"><img src="docs/kopi-senja.webp" alt="Kopi Senja: the sun sets behind a glass, coffee is poured, then the shop's name appears"></a></td>
 </tr>

@@ -1,0 +1,147 @@
+/// Vein: many videos from one film, each filled in with its own data.
+namespace hemo
+
+/// Why a data file or an output name cannot be used.
+priv struct BadData { why: str }
+
+/// One version of a film and the file it goes to.
+priv struct Version<F> { film: F, out: str }
+
+/// Like `run`, for a film whose fields come from a JSON file given with `--data`. Without one, it
+/// uses `sample`.
+pub fn run_data<F: Film + std.Json + std.Shareable>(sample: F) -> u8
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.tasks.Tasks }
+{
+    try {
+        let o = cli.parse<Options>(std.os.args())?
+        if o.data.is_empty() {
+            if o.pick is .Some(_) { return complain("--pick chooses from a --data file") }
+            return make(sample, o, o.out)
+        }
+        let bytes = std.sys.Fs.read(o.data)?
+        let text = bytes.to_str() catch { std.Malformed { .. } => return complain("'${o.data}' is not UTF-8 text") }
+        let all = read_versions<F>(text, o.out)?
+        // The studio shows one version at a time.
+        let only: Option<u64> = if o.studio { Option.Some(o.pick ?? 1) } else { o.pick }
+        if only is .Some(n) {
+            if n == 0 || n > all.len() { return complain("'${o.data}' has versions 1 to ${all.len()}") }
+            return make(all[n - 1].film, o, all[n - 1].out)
+        }
+        // Find missing files now, not after an hour of rendering.
+        for i in 0..all.len() {
+            for name in files_of(all[i].film) {
+                if !std.sys.Fs.exists(name)? { return complain("version ${i + 1} needs '$name', which does not exist") }
+            }
+        }
+        for i in 0..all.len() {
+            if all.len() > 1 { std.sys.Stdio.eprintln("hemo: version ${i + 1} of ${all.len()}, ${all[i].out}") }
+            let code = make(all[i].film, o, all[i].out)
+            if code != 0 { return code }
+        }
+        0
+    } catch {
+        cli.Usage { message, usage, code, kind } => cli.report(cli.Usage { message, usage, code, kind })
+        std.sys.IoError { path, .. } => complain("cannot open '$path'")
+        BadData { why } => complain(why)
+    }
+}
+
+priv fn files_of<F: Film>(film: F) -> Vec<str> {
+    let all = film.pictures()
+    all.append_move(film.captions())
+    all.append_move(film.clips())
+    all.append_move(film.sounds())
+    all
+}
+
+/// Reads one version from a JSON object, or several from a list of them, and names their files.
+priv fn read_versions<F: Film + std.Json>(text: str, out: str) -> Vec<Version<F>> fails { BadData } {
+    // Windows tools like to put a byte order mark in front.
+    let plain = text.strip_prefix("\u{feff}") ?? text
+    let items = split_list(plain) catch { e => fail BadData { why: "the data is not valid JSON: ${e.format_in(std.bytes.of_str(plain))}" } }
+    if items.len() == 0 { fail BadData { why: "the data is an empty list" } }
+    let pattern = if items.len() > 1 && !out.contains("{") { number_name(out) } else { out.clone() }
+    let all: Vec<Version<F>> = []
+    for i in 0..items.len() {
+        let film = std.json.decode<F>(items[i]) catch { e => fail BadData { why: "version ${i + 1} does not fit the film: ${e.format_in(std.bytes.of_str(items[i]))}" } }
+        let name = fill_name(pattern, items[i], std.json.encode(film), i + 1, items.len())?
+        for j in 0..i {
+            if std.text.ascii_lower_str(all[j].out) == std.text.ascii_lower_str(name) { fail BadData { why: "versions ${j + 1} and ${i + 1} would both be saved as '$name'; add {n} to the name" } }
+        }
+        all.push(Version { film: move film, out: name })
+    }
+    all
+}
+
+/// The entries of a JSON list, or the whole text when it is not a list.
+priv fn split_list(text: str) -> Vec<str> fails { std.json.Bad } {
+    // Checks everything first, so that the steps below only meet sound JSON.
+    let _ = std.json.decode<std.json.Value>(text)?
+    let top = std.json.Cursor.new(std.bytes.of_str(text))
+    if !(top.kind()? is .Array) { return [text.clone()] }
+    let items: Vec<str> = []
+    while top.next_elem()? is .Some(item) {
+        let raw = item.raw()?
+        items.push(raw.to_str() catch { std.Malformed { .. } => "" })
+    }
+    items
+}
+
+/// Turns `out/film.mp4` into `out/film-{n}.mp4`.
+priv fn number_name(out: str) -> str {
+    let parts = out.split(".")
+    let last = parts[parts.len() - 1].clone()
+    if parts.len() < 2 || last.contains("/") || last.contains("\\") { return "$out-{n}" }
+    "${out.strip_suffix(".$last") ?? out}-{n}.$last"
+}
+
+/// Replaces each `{field}` in `pattern` with that field's value, and `{n}` with the version's number.
+/// `given` is the JSON as written and `full` the same with default values filled in.
+priv fn fill_name(pattern: str, given: str, full: str, n: u64, count: u64) -> str fails { BadData } {
+    let pieces = pattern.split("{")
+    let out = pieces[0].clone()
+    for i in 1..pieces.len() {
+        let halves = pieces[i].split("}")
+        if halves.len() != 2 { fail BadData { why: "the output name '$pattern' has an unmatched { or }" } }
+        let key = halves[0].clone()
+        let value = if key == "n" {
+            let digits = "$n"
+            while digits.len() < "$count".len() { digits = "0$digits" }
+            digits
+        } else {
+            safe_name(field_text(given, key) ?? field_text(full, key) ?? "")
+        }
+        if value.is_empty() { fail BadData { why: "version $n has no text or number '$key' for the output name" } }
+        out = "$out$value${halves[1]}"
+    }
+    out
+}
+
+/// A text or number field of a JSON object.
+priv fn field_text(json: str, key: str) -> Option<str> {
+    let found = try {
+        let .Some(c) = std.json.Cursor.new(std.bytes.of_str(json)).get_field(key)? else { return .None }
+        match c.kind()? {
+            .Str => c.as_str()?
+            .Number => c.raw()?.to_str()?
+            _ => return .None
+        }
+    } catch { _ => return .None }
+    .Some(found)
+}
+
+/// Keeps letters, digits, `-` and `_`, so that no value can leave the folder or break a file name.
+priv fn safe_name(text: str) -> str {
+    let out: Vec<u8> = []
+    let gap = false
+    for b in std.bytes.of_str(text) {
+        let fine = b >= 128 || (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 95
+        if fine {
+            // Anything else becomes one dash, but never at the start or the end.
+            if gap && out.len() > 0 { out.push(45) }
+            out.push(b)
+        }
+        gap = !fine
+    }
+    out.to_str() catch { _ => "" }
+}

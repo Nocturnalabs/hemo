@@ -39,6 +39,58 @@ The film decides the length: longer audio is cut, and shorter audio ends in sile
 
 An existing output file is overwritten.
 
+## Many videos from one film
+
+Give the film's struct fields, and let JSON fill them in:
+
+```rust
+@derive(std.Json)
+@std.Json(deny_unknown_fields)          // a misspelled name in the data is an error
+pub struct Promo {
+    pub name: str                       // the data must have this
+    pub price: str
+    pub color: u32 = 0xff8a3d           // the data may leave this out
+}
+
+impl hemo.Film for Promo {
+    fn reel(film: Promo) -> hemo.Reel { hemo.Reel {} }
+    fn draw(film: Promo, mut f: hemo.Frame) {
+        f.canvas.clear(hemo.hex(film.color))
+        f.text("${film.name}: ${film.price}", 80.0, 400.0, hemo.Type { size: 90.0 }, .Solid(hemo.hex(0x000000)))
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        hemo.run_data(Promo { name: "Sample", price: "$1" })    // used when there is no --data
+    }
+}
+```
+
+The data is one object, or a list with one object per video:
+
+```json
+[
+  { "name": "Tea", "price": "$3" },
+  { "name": "Cake", "price": "$5" }
+]
+```
+
+```sh
+out/promo.exe --data menu.json -o "out/{name}.mp4"              # Tea.mp4 and Cake.mp4
+out/promo.exe --data menu.json -o out/promo.mp4                 # promo-1.mp4 and promo-2.mp4
+out/promo.exe --data menu.json -o out/promo.png --still 60      # one picture of each, to check first
+out/promo.exe --data menu.json -o out/tea.mp4 --pick 1          # only the first one
+```
+
+`{n}` in the name is the number. In names, anything but letters, digits and `_` becomes `-`. hemo checks the data and
+looks for missing files before it renders the first video.
+
+`pictures`, `clips` and `sounds` can use the fields too, such as `[film.photo]`.
+
+Watch one entry in the studio with `.\studio.ps1 promo -Data menu.json -Pick 2`. [Daily Menu](../films/daily-menu) is a
+complete example.
+
 ## Docker
 
 Build the image once. It contains Blood, Clang and FFmpeg.

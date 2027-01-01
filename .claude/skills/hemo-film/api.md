@@ -150,6 +150,21 @@ TikTok use `bottom: 0.8`, above the app's own buttons. Lines wrap and balance by
 such as `<i>` are dropped. Write the SRT yourself from the script when the user has none, but never
 guess the words of a recording.
 
+## Data
+
+When the user wants several versions (products, names, languages), make them fields instead of copying the film:
+
+```rust
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct Menu { pub drink: str, pub price: str, pub iced: bool = false }   // a default makes it optional
+```
+
+Start it in `main.blood` with `hemo.run_data(Menu { drink: "Sample", price: "$4" })`, put the list in
+`films/<name>/assets/`, and export with `--data <file> -o "out/{drink}.mp4"`. Use `text_block` or
+`f.voice.measure` for text from data, and check the longest entry with `--still 60 --pick <n>`. A struct
+with text fields cannot derive `Copy`. Example: `films/daily-menu/`.
+
 ## Blood traps
 
 - **Inside a closure, use its own frame.** In `f.group(...) { mut g => ... }` draw with `g`, never `f`.

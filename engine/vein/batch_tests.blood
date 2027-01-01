@@ -1,0 +1,60 @@
+namespace hemo
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv struct Card { title: str, price: f32, shown: bool = true, size: u32 = 3 }
+
+impl Film for Card {
+    fn reel(film: Card) -> Reel { Reel {} }
+    fn draw(film: Card, mut f: Frame) {}
+}
+
+/// The output names for `text`, or the complaint about it.
+priv fn names(text: str, out: str) -> Vec<str> {
+    let all = read_versions<Card>(text, out) catch { BadData { why } => return ["bad", why] }
+    let found: Vec<str> = []
+    for v in all { found.push(v.out.clone()) }
+    found
+}
+
+priv const TWO: str = "[{\"title\": \"A b\", \"price\": 1.5}, {\"title\": \"C\", \"price\": 2, \"shown\": false}]"
+
+test "a list makes one version per entry and an object makes one" {
+    let all = read_versions<Card>(TWO, "a.mp4")?
+    assert all.len() == 2
+    assert all[0].film.title == "A b" && all[0].film.shown && all[0].film.size == 3
+    assert all[1].film.price == 2.0 && !all[1].film.shown
+    assert names("\u{feff}{\"title\": \"A\", \"price\": 1}", "out/a.mp4") == ["out/a.mp4"]
+}
+
+test "output names take numbers and fields" {
+    assert names(TWO, "out/a.mp4") == ["out/a-1.mp4", "out/a-2.mp4"]
+    assert names(TWO, "out.d/a") == ["out.d/a-1", "out.d/a-2"]
+    assert names(TWO, "out/{title}-{price}.png") == ["out/A-b-1-5.png", "out/C-2.png"]
+    assert names(TWO, "{n}-{size}.mp4") == ["1-3.mp4", "2-3.mp4"]
+    assert fill_name("{n}", "{}", "{}", 7, 120)? == "007"
+}
+
+test "a value cannot leave the folder or break a file name" {
+    assert safe_name("../../etc/passwd") == "etc-passwd"
+    assert safe_name("C:\\a|b?*") == "C-a-b"
+    assert safe_name("Kopi Gula Aren 50%") == "Kopi-Gula-Aren-50"
+    assert safe_name("Café é") == "Café-é"
+    assert safe_name("...") == ""
+}
+
+test "data that cannot work is refused before anything renders" {
+    for (text, out, say) in [
+        ("[]", "a.mp4", "empty list")
+        ("[{\"title\": \"A\"", "a.mp4", "not valid JSON")
+        ("[{\"title\": \"A\", \"price\": 1}, {\"title\": \"B\"}]", "a.mp4", "version 2")
+        ("{\"title\": \"A\", \"price\": 1, \"prise\": 2}", "a.mp4", "prise")
+        ("{\"title\": \"A\", \"price\": 1}", "{name}.mp4", "'name'")
+        ("{\"title\": \"A\", \"price\": 1}", "{title.mp4", "unmatched")
+        ("[{\"title\": \"a\", \"price\": 1}, {\"title\": \"A!\", \"price\": 1}]", "{title}.mp4", "versions 1 and 2")
+    ] {
+        let found = names(text, out)
+        assert found[0] == "bad"
+        assert found[1].contains(say)
+    }
+}

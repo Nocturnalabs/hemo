@@ -11,6 +11,10 @@ pub struct Options {
     blur: u64
     @cli.Command(help: "Audio file to put under the video", default: "")
     audio: str
+    @cli.Command(help: "JSON file that fills in the film: an object, or a list with one object per video", default: "")
+    data: str
+    @cli.Command(help: "Use only this entry of the --data list, counted from 1")
+    pick: Option<u64>
     @cli.Command(help: "Open the film in the studio instead of exporting it")
     studio: bool
     @cli.Command(help: "Port for the studio", default: "4477")
@@ -21,8 +25,16 @@ pub struct Options {
 pub fn run<F: Film + std.Shareable>(film: F) -> u8
     needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.tasks.Tasks }
 {
+    let o = cli.parse<Options>(std.os.args()) catch { cli.Usage { message, usage, code, kind } => return cli.report(cli.Usage { message, usage, code, kind }) }
+    if !o.data.is_empty() || o.pick is .Some(_) { return complain("this film takes no data; start it with hemo.run_data") }
+    make(film, o, o.out)
+}
+
+/// Exports `film` to `out`, or opens it in the studio, and returns the exit code.
+priv fn make<F: Film + std.Shareable>(film: F, o: Options, out: str) -> u8
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.tasks.Tasks }
+{
     try {
-        let o = cli.parse<Options>(std.os.args())?
         let voice = Voice.load()?
         let files = Album.load(film.pictures(), film.captions())?
         film.reel().check()?
@@ -40,17 +52,16 @@ pub fn run<F: Film + std.Shareable>(film: F) -> u8
             return 0
         }
         let timer = std.time.Timer.start()
-        let dir = std.path.parent(o.out) ?? ""
+        let dir = std.path.parent(out) ?? ""
         if !dir.is_empty() { std.sys.Fs.make_dir_all(dir)? }
         if o.still is .Some(n) {
-            std.sys.Fs.write(o.out, render_still(film, voice, album, n, o.blur)?)?
+            std.sys.Fs.write(out, render_still(film, voice, album, n, o.blur)?)?
         } else {
-            render_video(film, voice, album, o.out, o.audio, o.blur)?
+            render_video(film, voice, album, out, o.audio, o.blur)?
         }
-        std.sys.Stdio.eprintln("hemo: wrote ${o.out} in ${timer.elapsed_ms()} ms")
+        std.sys.Stdio.eprintln("hemo: wrote $out in ${timer.elapsed_ms()} ms")
         0
     } catch {
-        cli.Usage { message, usage, code, kind } => cli.report(cli.Usage { message, usage, code, kind })
         std.sys.IoError { path, .. } => complain("cannot open or run '$path'")
         text.font.Error { .. } => complain("a font could not be read; set HEMO_FONT and HEMO_FONT_BOLD to TrueType files")
         RenderError.BadReel => complain("the reel needs even sides, at least one frame, and 1 to 240 fps")
