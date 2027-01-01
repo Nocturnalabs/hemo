@@ -1,80 +1,37 @@
+<div align="center">
+
 # hemo
 
-Engine video terprogram buatan sendiri, ditulis dengan [Blood](https://github.com/anomalyco/blood).
-Idenya sama dengan Remotion: **setiap frame adalah fungsi dari nomornya**. Bedanya, hemo tidak
-memakai browser. Bentuk, teks, dan anti-aliasing digambar oleh rasterizer hemo sendiri di CPU.
+**Buat video dengan kode. Setiap frame adalah sebuah fungsi.**
 
-![Cuplikan First Beat](docs/first-beat.png)
+<a href="docs/first-beat.mp4"><img src="docs/first-beat.webp" width="800" alt="First Beat: garis detak jantung, logo hemo, empat kartu beranimasi, dan penutup"></a>
 
-## Struktur
+*First Beat, film pertama hemo. Klik untuk membuka MP4-nya.*
 
-```text
-hemo/
-├─ engine/         package `hemo`, mesinnya
-│  ├─ heart/       waktu: Reel, Film, Frame, sequence
-│  ├─ muscle/      gerak: interpolate, ease, spring, random
-│  ├─ skin/        gambar: warna, path, rasterizer, canvas
-│  ├─ voice/       teks: font, tata letak, animasi per huruf
-│  ├─ eye/         studio: server lokal dan halaman pratinjau
-│  └─ vein/        keluaran: PNG, MP4 lewat FFmpeg, CLI
-├─ films/          satu folder per video
-│  └─ first-beat/  film pertama, 10 detik
-├─ docs/
-├─ studio.ps1      studio yang membangun ulang saat kode disimpan
-└─ out/            hasil render, tidak masuk Git
-```
+</div>
 
-Tes tiap bagian ada di sebelah kodenya, dalam file `*_tests.blood`.
+hemo adalah engine video seperti Remotion, ditulis dengan
+[Blood](https://github.com/anomalyco/blood). Semua bentuk dan teks digambar oleh rasterizer
+buatan sendiri, tanpa browser dan tanpa GPU.
 
-## Yang dibutuhkan
+- **Animasi:** spring, easing, adegan, dan gerak per huruf
+- **Studio:** pratinjau dengan timeline yang memperbarui diri saat kode disimpan
+- **Ekspor:** MP4 dengan audio dan motion blur, atau PNG per frame
 
-- Blood 0.0.30
-- Clang (LLVM) 16+, dan di Windows juga Visual Studio Build Tools
-- FFmpeg di `PATH`
+## Mulai
 
-Font bawaan memakai font sistem (Segoe UI di Windows). Ganti dengan file TrueType lain lewat
-`HEMO_FONT` dan `HEMO_FONT_BOLD`. Hasil render hanya identik antar komputer jika font-nya sama.
-
-## Studio
+Butuh Blood 0.0.30, Clang 16+, dan FFmpeg. Di Windows, tambah Visual Studio Build Tools.
 
 ```powershell
+# Buka studio
 .\studio.ps1 first_beat
-.\studio.ps1 first_beat -Audio lagu.mp3 -Port 5000
-```
 
-Skrip ini membuka `http://127.0.0.1:4477` dan membangun ulang film setiap kali file `.blood`
-disimpan. Halaman memperbarui diri tanpa kehilangan posisi. Jika build gagal, versi terakhir tetap
-tampil. Tekan Ctrl+C untuk berhenti.
-
-| Aksi | Cara |
-|---|---|
-| Putar atau jeda | Spasi |
-| Pindah 1 atau 10 frame | Panah, atau Shift + panah |
-| Ke awal atau akhir | Home, End |
-| Putar satu adegan saja | Klik adegannya; Esc untuk kembali ke seluruh film |
-| Nyalakan atau matikan ulangi | L |
-
-Garis merah tipis di timeline menandai frame yang sudah siap. Untuk film yang berat, turunkan
-**Resolusi**. Studio hanya bisa dibuka dari komputer ini.
-
-Di luar Windows, jalankan `out/first-beat --studio` setelah build; build ulangnya manual.
-
-## Pakai
-
-```sh
+# Ekspor ke MP4
 blood build first_beat.main -o out/first-beat.exe
-
-out/first-beat.exe -o out/first-beat.mp4              # seluruh film
-out/first-beat.exe --still 100 -o out/frame.png       # satu frame
-out/first-beat.exe -o out/halus.mp4 --blur 8          # dengan motion blur
-out/first-beat.exe -o out/lagu.mp4 --audio lagu.mp3   # dengan audio
+.\out\first-beat.exe -o out/first-beat.mp4
 ```
 
-File keluaran yang sudah ada akan ditimpa.
-
-## Membuat film
-
-Buat folder di `films/`, lalu implementasikan `hemo.Film`:
+## Contoh film
 
 ```rust
 namespace hello
@@ -99,13 +56,23 @@ pub fn main() -> u8 {
 }
 ```
 
-Salin `package.blood` dari `films/first-beat/` dan ganti `name` serta `entry`-nya.
-Padanan dengan Remotion ada di [docs/api.md](docs/api.md).
+Simpan di `films/hello/main.blood`, lalu salin `package.blood` dari `films/first-beat/` dan ganti
+`name` serta `entry`-nya.
 
-## Batasan saat ini
+## Struktur
 
-- Studio menampilkan film tanpa motion blur.
-- Belum bisa memakai gambar atau klip video sebagai bahan.
-- Opasitas grup diterapkan per bentuk, jadi bentuk yang bertumpuk terlihat tembus saat memudar.
-- Teks satu baris, kiri ke kanan, tanpa ligatur atau emoji. Hanya font TrueType (`glyf`).
-- Blood masih pre-alpha, jadi versi compiler dikunci di `workspace.blood`.
+```text
+engine/
+├─ heart/     waktu: frame dan adegan
+├─ muscle/    gerak: easing dan spring
+├─ skin/      gambar: bentuk, warna, canvas
+├─ voice/     teks dan font
+├─ eye/       studio
+└─ vein/      ekspor dan CLI
+films/        satu folder per video
+```
+
+## Dokumentasi
+
+- [Panduan](docs/panduan.md): studio, ekspor, font, dan batasan
+- [API](docs/api.md): semua fungsi dan padanannya di Remotion
