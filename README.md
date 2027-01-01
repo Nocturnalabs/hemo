@@ -31,7 +31,7 @@ Code goes in, blood flows, MP4 comes out.
 | [`heart`](engine/heart) | Keeps time: frames and scenes |
 | [`muscle`](engine/muscle) | Moves: easing and springs |
 | [`bone`](engine/bone) | Acts: stickmen that walk, pull faces and talk, seen from any side |
-| [`lung`](engine/lung) | Gives room: a 2.5D world of houses, cars and trees, and a camera that circles it |
+| [`lung`](engine/lung) | Gives room: a 2.5D world of houses, rooms, cars and trees, and a camera that circles it |
 | [`skin`](engine/skin) | Draws: shapes, color, photos and video clips |
 | [`voice`](engine/voice) | Speaks: text, subtitles and sound |
 | [`eye`](engine/eye) | Sees: a studio with a timeline |
@@ -94,6 +94,12 @@ Save it as `films/hello/main.blood`, then copy `package.blood` from `films/dress
 </tr>
 <tr>
 <td colspan="2" align="center"><b>Side Street</b>, a 2.5D world of brick, wood and stone, seen from all sides<br><a href="films/side-street/film.blood">code</a> · <a href="docs/side-street.mp4">MP4</a></td>
+</tr>
+<tr>
+<td colspan="2"><a href="docs/dollhouse.mp4"><img src="docs/dollhouse.webp" alt="Dollhouse: the camera circles a furnished room with striped walls, then stands inside it while a stickman opens the door, walks in and waves"></a></td>
+</tr>
+<tr>
+<td colspan="2" align="center"><b>Dollhouse</b>, a furnished room with real doors and windows, seen from outside and inside<br><a href="films/dollhouse/film.blood">code</a> · <a href="docs/dollhouse.mp4">MP4</a></td>
 </tr>
 <tr>
 <td colspan="2"><a href="docs/dress-up.mp4"><img src="docs/dress-up.webp" alt="Dress Up: a stickman spins and becomes a boss, a chef, a builder, a doctor, a police officer, a gentleman, a sheriff and a king, then the camera circles all eight"></a></td>

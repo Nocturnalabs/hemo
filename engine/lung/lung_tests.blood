@@ -104,3 +104,84 @@ test "bricks are cut at the edge of a wall" {
 test "a band around points keeps only the outer ones" {
     assert wrap([pt(0.0, 0.0), pt(2.0, 0.0), pt(1.0, 1.0), pt(2.0, 2.0), pt(0.0, 2.0), pt(1.0, 0.0)]).len() == 4
 }
+
+test "a cup stands on a table, and books stand before the back of their shelf" {
+    let all = table(spot(0.0, 0.0, 0.0), 1.2, 0.6, 20.0, hex(0xa9714a))
+    all.push(Thing.post(spot(0.3, 0.75, 0.1), 0.045, 0.05, 0.1, hex(0xffffff)))
+    let shelf = bookcase(spot(0.0, 0.0, 0.0), 1.2, 1.3, 20.0, hex(0xa9714a))
+    for i in 0..24u32 {
+        let view = View { yaw: i.to_f32() * 15.0 + 4.0, pitch: 20.0, away: 8.0 }
+        let order = far_to_near(view, all)
+        assert turn_of(order, 5) > turn_of(order, 4)
+        // The first part is the back. Seen from behind, it covers every book.
+        let books = far_to_near(view, shelf)
+        let (s, c) = wheel(view.yaw - 20.0)
+        if std.f32.abs(c) < 0.4 { continue }
+        for k in 0..shelf.len() { if shelf[k].form is .Block { d, .. } { if d == 0.2 { assert (turn_of(books, k) > turn_of(books, 0)) == (c > 0.0) } } }
+    }
+}
+
+/// A green wall with a red ball behind it, seen from inside of the room or through its front.
+@derive(Copy)
+priv struct Cell { fixture: Fixture, view: View }
+
+impl Film for Cell {
+    fn reel(film: Cell) -> Reel { Reel { w: 200, h: 200, frames: 1 } }
+    fn draw(film: Cell, mut f: Frame) {
+        f.canvas.clear(hex(0xffffff))
+        f.room(film.view, Room { w: 4.0, d: 4.0, wall: hex(0x00ff00) }, [film.fixture], [Thing.ball(spot(0.0, 1.3, -4.0), 1.0, hex(0xff0000))])
+    }
+}
+
+priv fn cell_of(fixture: Fixture, view: View, voice: Voice, album: Shared<Album>) -> (u8, u8, u8) needs { std.sys.Fs } fails { RenderError } {
+    let film = Cell { fixture, view }
+    let px = render_frame(film, film.reel(), voice, album, 0, 1)?
+    let at = (100 * 200 + 100) * 4
+    (px[at], px[at + 1], px[at + 2])
+}
+
+test "the world outside is seen through a hole in a wall, and only there" {
+    provide { std.sys.Host } {
+        let voice = Voice.load()?
+        let album = Shared.new(Album.new())
+        defer Shared.release(move album)
+        // One camera in front of the room, and one that stands in it.
+        for (away, yaw) in [(7.0f32, 0.0f32), (1.5, 0.0), (7.0, 12.0)] {
+            let view = View { at: spot(0.0, 1.3, -1.9), yaw, pitch: 0.0, away, tall: 2.0 }
+            let wall = cell_of(Fixture.arch(.Left, 0.0), view, voice, album)?
+            assert wall.1 > 150 && wall.0 < 120
+            let arch = cell_of(Fixture.arch(.Back, 0.0), view, voice, album)?
+            assert arch.0 > 120 && arch.1 < 90
+            // A shut door hides it, and an open one does not.
+            let shut = cell_of(Fixture.door(.Back, 0.0, 0.0, hex(0x0000ff)), view, voice, album)?
+            assert shut.2 > 120 && shut.0 < 90
+            let open = cell_of(Fixture.door(.Back, 0.0, 1.0, hex(0x0000ff)), view, voice, album)?
+            assert open.0 > 120 && open.2 < 90
+        }
+        // From the other side, the back wall is left out and the ball is in front.
+        let back = cell_of(Fixture.arch(.Left, 0.0), View { at: spot(0.0, 1.3, -1.9), yaw: 180.0, pitch: 0.0, away: 7.0, tall: 2.0 }, voice, album)?
+        assert back.0 > 120 && back.1 < 90
+    }
+}
+
+test "a line is cut where it crosses an opening" {
+    let hole = (pt(1.0, 1.0), pt(2.0, 2.0))
+    assert trim(pt(0.0, 1.5), pt(3.0, 1.5), hole).len() == 2
+    assert trim(pt(0.0, 0.5), pt(3.0, 0.5), hole).len() == 1
+    assert trim(pt(1.2, 1.5), pt(1.8, 1.5), hole).len() == 0
+    let half = trim(pt(1.5, 1.5), pt(1.5, 3.0), hole)
+    assert half.len() == 1 && std.f32.abs(half[0].0.y - 2.0) < 0.001
+}
+
+priv fn ahead_of(p: Plate, at: Spot) -> f32 { (at.x - p.on.from.x) * p.n.x + (at.z - p.on.from.z) * p.n.z }
+
+test "a door hangs at its hinge" {
+    let r = Room { w: 4.0, d: 4.0 }
+    for wall in [Wall.Back, Wall.Left, Wall.Front, Wall.Right] {
+        let p = inner_wall(r, wall)
+        // Shut, it lies in the wall. Wide open, its middle is half of its width into the room.
+        let shut = leaf_of(r, Fixture.door(wall, 0.5, 0.0, hex(0xffffff)), hex(0xffffff), 0.0)
+        let open = leaf_of(r, Fixture.door(wall, 0.5, 0.9, hex(0xffffff)), hex(0xffffff), 0.9)
+        assert ahead_of(p, shut.at) < 0.05 && std.f32.abs(ahead_of(p, open.at) - 0.475) < 0.05
+    }
+}

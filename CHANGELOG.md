@@ -6,6 +6,10 @@ What each version of hemo added, changed or fixed.
 
 ### New
 
+- Rooms, with `f.room`: walls, floors and ceilings that open up like a dollhouse, doors that swing, windows that let the sun in, and people who walk in from outside.
+- Furniture for rooms: tables, chairs, sofas, beds, cupboards, bookcases, lamps, plants, televisions and rugs.
+- The materials `.Checks` and `.Stripes`, for tiles and wallpaper.
+- Example film Dollhouse, in which a camera circles a room and then stands inside it.
 - The film-making skill can now make stickman stories: a guide from joke to script, shots and acting, and a small story with two characters as the starting point for every new film.
 - A tool in the skill that turns a script into placeholder voices, word-by-word subtitles and a list of times. It never overwrites a real recording.
 - A sheet in the skill with one picture from every spoken line, to check faces, mouths and subtitles at a glance.
@@ -13,6 +17,11 @@ What each version of hemo added, changed or fixed.
 ### Changed
 
 - The example film First Beat is back.
+- Thin things such as posts and table legs have finer outlines.
+
+### Fixed
+
+- Things that stand beside each other no longer confuse the order of drawing, which could show far things in front of near ones.
 
 ## 0.5.0 - 2027-01-02
 

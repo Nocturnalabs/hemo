@@ -1,0 +1,302 @@
+/// Lung: rooms. We look into them like into a dollhouse: a wall between the camera and the room is left
+/// out, and doors and windows are real holes, through which the world outside can be seen.
+namespace hemo
+
+/// A room whose floor has its middle at `at`. It is `w` wide, `d` deep and `h` high.
+@derive(Copy)
+pub struct Room {
+    pub at: Spot = Spot {}
+    pub w: f32 = 5.0
+    pub d: f32 = 4.0
+    pub h: f32 = 2.7
+    pub wall: Color = Color { r: 0.93, g: 0.82, b: 0.62 }
+    /// What covers the walls, such as `.Stripes` or `.Brick`.
+    pub paper: Stuff = Stuff.Plain
+    pub floor: Color = Color { r: 0.74, g: 0.51, b: 0.32 }
+    /// What the floor is made of, such as `.Planks` or `.Checks`.
+    pub boards: Stuff = Stuff.Planks
+    /// Frames, skirting boards and the ceiling.
+    pub trim: Color = Color { r: 0.97, g: 0.94, b: 0.88 }
+}
+
+/// A wall of a room, as seen while `yaw` is 0.
+@derive(Copy, Eq)
+pub enum Wall { Back, Left, Front, Right }
+
+@derive(Copy)
+priv enum FixtureKind { Window, Arch, Picture { color: Color }, Door { color: Color, open: f32 } }
+
+/// Something in a wall. `x` is how far its middle is to the right of the middle of the wall, for
+/// someone in the room who looks at it, and `y` is how high its lower edge is.
+@derive(Copy)
+pub struct Fixture { pub wall: Wall, pub x: f32, pub y: f32, pub w: f32, pub h: f32, priv fitting: FixtureKind }
+
+pub fn Fixture.window(wall: Wall, x: f32) -> Fixture { Fixture { wall, x, y: 0.95, w: 1.2, h: 1.15, fitting: .Window } }
+/// A door that swings into the room: `open` is 0 when it is shut and 1 when it is wide open.
+pub fn Fixture.door(wall: Wall, x: f32, open: f32, color: Color) -> Fixture { Fixture { wall, x, y: 0.0, w: 0.95, h: 2.1, fitting: .Door { color, open } } }
+/// A way through without a door.
+pub fn Fixture.arch(wall: Wall, x: f32) -> Fixture { Fixture { wall, x, y: 0.0, w: 1.2, h: 2.2, fitting: .Arch } }
+/// A framed picture of hills.
+pub fn Fixture.picture(wall: Wall, x: f32, color: Color) -> Fixture { Fixture { wall, x, y: 1.35, w: 0.8, h: 0.6, fitting: .Picture { color } } }
+/// The same thing with another size.
+pub fn Fixture.sized(a: Fixture, w: f32, h: f32) -> Fixture { Fixture { w, h, ..a } }
+
+priv const THICK: f32 = 0.14
+/// How deep the moving part of a door is.
+priv const LEAF: f32 = 0.05
+
+/// The inner side of a wall. Its `n` points into the room.
+priv fn inner_wall(r: Room, wall: Wall) -> Plate {
+    let k: u32 = match wall { .Back => 0, .Left => 1, .Front => 2, .Right => 3 }
+    let way = wheel(k.to_f32() * 90.0)
+    let (wide, deep) = if k % 2 == 0 { (r.w, r.d) } else { (r.d, r.w) }
+    Plate { on: Surface { from: beside(r.at, way, -wide / 2.0, 0.0, -deep / 2.0), right: spot(way.1, 0.0, -way.0), up: spot(0.0, 1.0, 0.0) }, n: spot(way.0, 0.0, way.1), wide }
+}
+
+/// A place on a wall, `out` behind it.
+priv fn in_wall(p: Plate, x: f32, y: f32, out: f32) -> Spot {
+    let s = on_surface(p.on, pt(x, y))
+    spot(s.x - p.n.x * out, s.y, s.z - p.n.z * out)
+}
+
+/// The lower left and upper right corner of a fixture on its wall.
+priv fn hole_of(r: Room, p: Plate, a: Fixture) -> (Pt, Pt) {
+    let x = p.wide / 2.0 + a.x
+    (pt(std.f32.max(x - a.w / 2.0, 0.02), std.f32.max(a.y, 0.0)), pt(std.f32.min(x + a.w / 2.0, p.wide - 0.02), std.f32.min(a.y + a.h, r.h - 0.05)))
+}
+
+priv fn is_hole(a: Fixture) -> bool { !(a.fitting is .Picture { .. }) }
+
+/// Light in a room comes from everywhere, so its sides differ less than outside.
+priv fn soft(v: View, color: Color, n: Spot) -> Color { color.mix(lit(v, color, n), 0.45) }
+
+/// An outline that may go past the camera.
+priv fn rim(mut f: Frame, v: View, points: [Spot], more: f32) {
+    let line = Path.new()
+    lay(f, v, points, mut line)
+    f.canvas.stroke(line, std.f32.max(f.h / v.tall * 0.03, 1.5) * more, .Solid(NIGHT))
+}
+
+/// A flat piece of a room.
+priv fn slab(mut f: Frame, v: View, points: [Spot], color: Color, more: f32) {
+    f.sheet(v, points, .Solid(color))
+    rim(mut f, v, points, more)
+}
+
+priv fn corners_on(s: Surface, shape: [Pt]) -> Vec<Spot> {
+    let out: Vec<Spot> = []
+    for p in shape { out.push(on_surface(s, p)) }
+    out
+}
+
+/// A piece of a frame on a wall.
+priv fn lath(mut f: Frame, v: View, p: Plate, x: f32, y: f32, w: f32, h: f32, color: Color) { slab(mut f, v, corners_on(p.on, quad(x, y, w, h)), color, 0.55) }
+
+/// Draws a room with everything in and around it. Draw the sky and the ground before it. Things
+/// outside of its walls are seen through its doors and windows.
+pub fn Frame.room(mut f: Frame, v: View, r: Room, fixtures: [Fixture], things: [Thing]) {
+    let eye = eye_of(v)
+    let walls: [Wall] = [.Back, .Left, .Front, .Right]
+    let seen: Vec<Wall> = []
+    for w in walls { let p = inner_wall(r, w); if faces(eye, p.on.from, p.n) { seen.push(w) } }
+
+    let inside: Vec<Thing> = []
+    let behind: Vec<Thing> = []
+    let before: Vec<Thing> = []
+    for t in things {
+        if std.f32.abs(t.at.x - r.at.x) <= r.w / 2.0 && std.f32.abs(t.at.z - r.at.z) <= r.d / 2.0 { inside.push(t); continue }
+        let hidden = false
+        for w in seen { let p = inner_wall(r, w); if !faces(t.at, p.on.from, p.n) { hidden = true } }
+        if hidden { behind.push(t) } else { before.push(t) }
+    }
+    f.world(v, behind)
+
+    let floor: [Spot] = [beside(r.at, (0.0, 1.0), -r.w / 2.0, 0.0, r.d / 2.0), beside(r.at, (0.0, 1.0), r.w / 2.0, 0.0, r.d / 2.0), beside(r.at, (0.0, 1.0), r.w / 2.0, 0.0, -r.d / 2.0), beside(r.at, (0.0, 1.0), -r.w / 2.0, 0.0, -r.d / 2.0)]
+    f.floor(v, floor, r.boards, r.floor)
+    rim(mut f, v, floor, 1.0)
+    for w in walls { for a in fixtures { if a.wall == w && a.fitting is .Window { sunlight(mut f, v, r, a) } } }
+    if r.at.y + r.h > eye.y {
+        let top: Vec<Spot> = []
+        for p in floor { top.push(spot(p.x, p.y + r.h, p.z)) }
+        slab(mut f, v, top, soft(v, r.trim, spot(0.0, -1.0, 0.0)), 1.0)
+    }
+    for w in seen { inside_wall(mut f, v, r, w, seen, fixtures) }
+
+    // Shadows on the floor are one shape, so that they do not get darker where they cross.
+    for t in inside { if t.form is .Rug { color, w, d, turn } { rug_on(mut f, v, t.at, color, w, d, turn) } }
+    let shape: [Pt] = [pt(floor[0].x, floor[0].z), pt(floor[1].x, floor[1].z), pt(floor[2].x, floor[2].z), pt(floor[3].x, floor[3].z)]
+    let dark = Path.new()
+    for t in inside {
+        let piece = cut_to(shadow_of(v.sun, t, r.at.y, 0.28), shape)
+        if piece.len() < 3 { continue }
+        let area: f32 = 0.0
+        for i in 0..piece.len() { let (a, b) = (piece[i], piece[(i + 1) % piece.len()]); area += a.x * b.y - b.x * a.y }
+        let there: Vec<Spot> = []
+        for i in 0..piece.len() { let p = piece[if area < 0.0 { piece.len() - 1 - i } else { i }]; there.push(spot(p.x, r.at.y, p.y)) }
+        lay(f, v, there, mut dark)
+    }
+    f.canvas.fill(dark, .Solid(NIGHT.fade(0.2)))
+
+    for a in fixtures {
+        if a.fitting is .Door { color, open } { if is_seen(seen, a.wall) { inside.push(leaf_of(r, a, color, open)) } }
+    }
+    stand_all(mut f, v, inside)
+    f.world(v, before)
+}
+
+priv fn is_seen(seen: [Wall], w: Wall) -> bool {
+    for s in seen { if s == w { return true } }
+    false
+}
+
+/// The moving part of a door, which hangs at the left of its hole.
+priv fn leaf_of(r: Room, a: Fixture, color: Color, open: f32) -> Thing {
+    let p = inner_wall(r, a.wall)
+    let (lo, hi) = hole_of(r, p, a)
+    let angle = 100.0 * clamp01(open)
+    let turn = std.f32.atan2(p.n.x, p.n.z) * 57.29578 - angle
+    let hinge = in_wall(p, lo.x, lo.y, 0.0)
+    let wide = hi.x - lo.x
+    Thing { at: beside(hinge, wheel(turn), wide / 2.0, 0.0, LEAF / 2.0), size: hi.y - lo.y, form: .Leaf { color, w: wide, turn } }
+}
+
+/// The light that falls through a window onto the floor.
+priv fn sunlight(mut f: Frame, v: View, r: Room, a: Fixture) {
+    let p = inner_wall(r, a.wall)
+    let (s, c) = wheel(v.sun)
+    if p.n.x * s + p.n.z * c > -0.1 { return }
+    let (lo, hi) = hole_of(r, p, a)
+    let floor: [Pt] = [pt(r.at.x - r.w / 2.0, r.at.z + r.d / 2.0), pt(r.at.x + r.w / 2.0, r.at.z + r.d / 2.0), pt(r.at.x + r.w / 2.0, r.at.z - r.d / 2.0), pt(r.at.x - r.w / 2.0, r.at.z - r.d / 2.0)]
+    let (w, h) = ((hi.x - lo.x) / 2.0, (hi.y - lo.y) / 2.0)
+    for i in 0..2u32 { for j in 0..2u32 {
+        let marks: Vec<Pt> = []
+        for q in quad(lo.x + w * i.to_f32() + 0.04, lo.y + h * j.to_f32() + 0.04, w - 0.08, h - 0.08) {
+            let at = on_surface(p.on, q)
+            marks.push(pt(at.x - s * q.y * 0.9, at.z - c * q.y * 0.9))
+        }
+        let there: Vec<Spot> = []
+        for q in cut_to(marks, floor) { there.push(spot(q.x, r.at.y, q.y)) }
+        if there.len() > 2 { f.sheet(v, there, .Solid(hex(0xfff3b0).fade(0.36))) }
+    } }
+}
+
+priv fn inside_wall(mut f: Frame, v: View, r: Room, wall: Wall, seen: [Wall], fixtures: [Fixture]) {
+    let eye = eye_of(v)
+    let p = inner_wall(r, wall)
+    let trim_color = soft(v, r.trim, p.n)
+    let holes: Vec<(Pt, Pt)> = []
+    for a in fixtures { if a.wall == wall && is_hole(a) { holes.push(hole_of(r, p, a)) } }
+
+    // The sides of each hole, which are behind the wall.
+    for (lo, hi) in holes {
+        let around: [(Pt, Pt)] = [(lo, pt(lo.x, hi.y)), (pt(lo.x, hi.y), hi), (hi, pt(hi.x, lo.y)), (pt(hi.x, lo.y), lo)]
+        let middle = in_wall(p, (lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0, 0.0)
+        for (a, b) in around {
+            let at = in_wall(p, (a.x + b.x) / 2.0, (a.y + b.y) / 2.0, 0.0)
+            if !faces(eye, at, spot(middle.x - at.x, middle.y - at.y, middle.z - at.z)) { continue }
+            slab(mut f, v, [in_wall(p, a.x, a.y, 0.0), in_wall(p, b.x, b.y, 0.0), in_wall(p, b.x, b.y, THICK), in_wall(p, a.x, a.y, THICK)], shade(trim_color, 0.2), 0.55)
+        }
+    }
+
+    let shape = quad(0.0, 0.0, p.wide, r.h)
+    let face = Path.new()
+    lay(f, v, corners_on(p.on, shape), mut face)
+    for (lo, hi) in holes { lay(f, v, corners_on(p.on, [lo, pt(lo.x, hi.y), hi, pt(hi.x, lo.y)]), mut face) }
+    f.canvas.fill(face, .Solid(soft(v, r.wall, p.n)))
+    weave_around(mut f, v, p.on, shape, holes, r.paper)
+
+    // The skirting board stops at doors.
+    let order: Vec<(i64, u64)> = []
+    for i in 0..holes.len() { if holes[i].0.y < 0.1 { order.push(((holes[i].0.x * 10000.0).to_i64(), i)) } }
+    order.sort()
+    let from: f32 = 0.0
+    for (_, i) in order {
+        let (a, b) = (holes[i].0.x, holes[i].1.x)
+        if a > from { lath(mut f, v, p, from, 0.0, a - from, 0.11, trim_color) }
+        from = b
+    }
+    if from < p.wide { lath(mut f, v, p, from, 0.0, p.wide - from, 0.11, trim_color) }
+
+    for a in fixtures {
+        if a.wall != wall { continue }
+        let (lo, hi) = hole_of(r, p, a)
+        let (w, h) = (hi.x - lo.x, hi.y - lo.y)
+        let b: f32 = 0.08
+        match a.fitting {
+            .Picture { color } => picture_on(mut f, v, p, lo, w, h, color)
+            .Window => {
+                let glass = corners_on(p.on, quad(lo.x, lo.y, w, h))
+                f.sheet(v, glass, .Solid(hex(0xd8f2ff).fade(0.16)))
+                for x in [0.1f32, 0.58] {
+                    let glint: [Pt] = [pt(lo.x + w * x, lo.y + h * 0.12), pt(lo.x + w * (x + 0.09), lo.y + h * 0.12), pt(lo.x + w * (x + 0.3), lo.y + h * 0.88), pt(lo.x + w * (x + 0.21), lo.y + h * 0.88)]
+                    f.sheet(v, corners_on(p.on, glint), .Solid(hex(0xffffff).fade(0.3)))
+                }
+                lath(mut f, v, p, lo.x + w / 2.0 - 0.025, lo.y, 0.05, h, trim_color)
+                lath(mut f, v, p, lo.x, lo.y + h / 2.0 - 0.025, w, 0.05, trim_color)
+                for x in [lo.x - b, hi.x] { lath(mut f, v, p, x, lo.y, b, h, trim_color) }
+                lath(mut f, v, p, lo.x - b, hi.y, w + b * 2.0, b, trim_color)
+                lath(mut f, v, p, lo.x - b * 1.6, lo.y - b, w + b * 3.2, b, trim_color)
+            }
+            .Arch | .Door { .. } => {
+                for x in [lo.x - b, hi.x] { lath(mut f, v, p, x, 0.0, b, h, trim_color) }
+                lath(mut f, v, p, lo.x - b, hi.y, w + b * 2.0, b, trim_color)
+            }
+        }
+    }
+    rim(mut f, v, corners_on(p.on, shape), 1.0)
+
+    // Where a wall was cut off we see how thick it is, from above and at its ends.
+    let cut = shade(r.wall, 0.45)
+    if eye.y > r.at.y + r.h { slab(mut f, v, [in_wall(p, 0.0, r.h, 0.0), in_wall(p, p.wide, r.h, 0.0), in_wall(p, p.wide, r.h, THICK), in_wall(p, 0.0, r.h, THICK)], cut, 1.0) }
+    for (x, side) in [(0.0f32, -1.0f32), (p.wide, 1.0)] {
+        let way = spot(p.on.right.x * side, 0.0, p.on.right.z * side)
+        let open = true
+        for w in seen { let n = inner_wall(r, w).n; if n.x * way.x + n.z * way.z < -0.5 { open = false } }
+        if open { slab(mut f, v, [in_wall(p, x, 0.0, 0.0), in_wall(p, x, r.h, 0.0), in_wall(p, x, r.h, THICK), in_wall(p, x, 0.0, THICK)], cut, 1.0) }
+    }
+}
+
+/// Hills and a sun in a frame.
+priv fn picture_on(mut f: Frame, v: View, p: Plate, lo: Pt, w: f32, h: f32, color: Color) {
+    lath(mut f, v, p, lo.x, lo.y, w, h, soft(v, hex(0x8a5a3c), p.n))
+    let b = std.f32.min(w, h) * 0.1
+    let (x, y, iw, ih) = (lo.x + b, lo.y + b, w - b * 2.0, h - b * 2.0)
+    lath(mut f, v, p, x, y, iw, ih, hex(0xbfe3ea))
+    let sun: Vec<Pt> = []
+    for i in 0..20u32 { let (s, c) = std.f32.sin_cos(i.to_f32() * 0.314159); sun.push(pt(x + iw * 0.7 + s * ih * 0.14, y + ih * 0.72 + c * ih * 0.14)) }
+    f.sheet(v, corners_on(p.on, sun), .Solid(gold()))
+    for (high, phase, dark) in [(0.55f32, 0.4f32, 0.0f32), (0.34, 3.0, 0.3)] {
+        let hill: Vec<Pt> = [pt(x + iw, y), pt(x, y)]
+        for i in 0..13u32 { let u = i.to_f32() / 12.0; hill.push(pt(x + iw * u, y + ih * (high + 0.14 * std.f32.sin(u * 5.0 + phase)))) }
+        f.sheet(v, corners_on(p.on, hill), .Solid(shade(color, dark)))
+    }
+    rim(mut f, v, corners_on(p.on, quad(x, y, iw, ih)), 0.55)
+}
+
+/// A door as it stands or swings, with two panels and a knob on both sides.
+priv fn door_leaf(mut f: Frame, v: View, t: Thing, color: Color, w: f32, turn: f32) {
+    block(mut f, v, t, color, w, LEAF, turn)
+    let eye = eye_of(v)
+    for k in [0u32, 2] {
+        let side = wall_of(t.at, turn, w, LEAF, k)
+        if !faces(eye, side.on.from, side.n) { continue }
+        for (y, h) in [(0.08f32, 0.36f32), (0.52, 0.4)] { panel(mut f, v, side.on, quad(w * 0.16, t.size * y, w * 0.68, t.size * h), shade(soft(v, color, side.n), 0.16), .Plain, 0.45) }
+        // The hinge is at the left of the front, so the knob is at the right.
+        let x = if k == 0 { w * 0.91 } else { w * 0.09 }
+        let .Some(s) = f.see(v, on_surface(side.on, pt(x, t.size * 0.47))) else { continue }
+        let knob = oval(s.x, s.y, 0.035 * s.scale, 0.035 * s.scale)
+        f.canvas.fill(knob, .Solid(gold()))
+        edge(mut f, knob, s.scale * 0.45)
+    }
+}
+
+priv fn rug_on(mut f: Frame, v: View, at: Spot, color: Color, w: f32, d: f32, turn: f32) {
+    let way = wheel(turn)
+    for (size, tint) in [(0.0f32, color), (0.12, shine(color, 0.45)), (0.2, color)] {
+        let (x, z) = (w / 2.0 - size, d / 2.0 - size)
+        if x <= 0.0 || z <= 0.0 { return }
+        let points: [Spot] = [beside(at, way, -x, 0.0, z), beside(at, way, x, 0.0, z), beside(at, way, x, 0.0, -z), beside(at, way, -x, 0.0, -z)]
+        f.sheet(v, points, .Solid(tint))
+        if size == 0.0 { rim(mut f, v, points, 0.7) }
+    }
+}

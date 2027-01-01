@@ -61,7 +61,7 @@ f.canvas.clear(hemo.hex(0x0b0710))        // fills the space around the stage
 f.stage(1280.0, 720.0) { mut s => slides(mut s) }
 ```
 
-Small Talk, Dress Up and Side Street all adapt this way.
+Small Talk, Dress Up, Side Street and Dollhouse all adapt this way.
 
 ## Many videos from one film
 
@@ -275,13 +275,41 @@ f.world(v, [
 - **Camera:** it looks at `at` from `away` meters, tilted down by `pitch`, and shows `tall` meters from top to bottom. For several aspect ratios, make `tall` bigger when the picture is narrow.
 - **Things:** `person`, `ball`, `block` and `post`, which is also a cone when its top is 0. Near ones cover far ones, and all cast a shadow away from `sun`. In `Act`, `turn` is now a direction in the world, and `walked` and `jump` are in meters.
 - **Bigger things:** `house`, `car` and `cliff`, whose sizes are in meters too. `hemo.tree(at, height, color)` returns a trunk and its leaves, so add it with `things.append_move(...)`. Give a car the meters it has driven as `rolled`, and its wheels turn.
-- **Materials:** `hemo.Thing.block(...).of(.Brick)` makes a thing of `.Brick`, `.Stone`, `.Planks`, `.Tiles` or `.Bark`, and `.Leaves` turns a ball into the crown of a tree.
+- **Materials:** `hemo.Thing.block(...).of(.Brick)` makes a thing of `.Brick`, `.Stone`, `.Planks`, `.Tiles`, `.Bark`, `.Checks` or `.Stripes`, and `.Leaves` turns a ball into the crown of a tree.
 - **Ground and sky:** `f.field(v, .Grass, color)` covers the ground up to the horizon. `f.floor` lays a path of `.Stone`, `.Planks` or `.Dirt`, and `f.sheet` lays plain flat shapes. `f.horizon`, `f.toward` and `f.bearing` place the sky and the hills, so that they pass by as the camera turns.
 
 It is a drawing with depth, not a full 3D engine: things are sorted as a whole, so they must not stick
 into each other, and there are no 3D models or photo textures. Keep the camera outside of things, too.
 [Side Street](../films/side-street/film.blood) and [Small Talk](../films/small-talk/film.blood) show all
 of this.
+
+## Rooms
+
+`f.room` draws a room and everything in and around it. You look into it like into a dollhouse: walls
+between the camera and the room are left out, and the camera can also stand inside.
+
+```rust
+let v = hemo.View { at: hemo.spot(0.0, 1.1, 0.0), yaw: 30.0, pitch: 20.0, away: 12.0, tall: 4.6 }
+f.canvas.clear(hemo.hex(0x9fd0e6))
+f.field(v, .Grass, hemo.hex(0x6fae5c))
+let things = hemo.table(hemo.spot(0.0, 0.0, 0.0), 1.2, 0.7, 0.0, hemo.hex(0xa9714a))
+things.append_move(hemo.chair(hemo.spot(1.1, 0.0, 0.0), -90.0, hemo.hex(0xc08a52)))
+things.push(hemo.Thing.person(hemo.spot(1.2, 0.0, -2.8), 1.7, hemo.Actor {}, hemo.Act {}))
+f.room(v, hemo.Room { w: 5.0, d: 4.0, paper: .Stripes }, [
+    hemo.Fixture.window(.Back, -1.0)
+    hemo.Fixture.door(.Back, 1.2, f.progress(), hemo.hex(0xc8694f))
+], things)
+```
+
+- **Room:** `w`, `d` and `h` in meters around `at`, the colors `wall`, `floor` and `trim`, and the materials `paper` for the walls and `boards` for the floor, such as `.Brick` and `.Checks`.
+- **Walls:** `.Back`, `.Left`, `.Front` and `.Right`, as seen while `yaw` is 0. The number after one is how far something is to the right of its middle, for someone in the room who looks at it.
+- **Fixtures:** `window`, `door`, `arch` and `picture`. Doors and windows are real holes, so draw the sky and the ground first. A door goes from shut at 0 to wide open at 1. `.sized(w, h)` changes the size.
+- **Coming in:** pass everyone to `f.room`, also those outside. They are seen through the holes, and can walk in through a door that stands open.
+- **Furniture:** `table`, `chair`, `sofa`, `bed`, `cupboard`, `bookcase`, `lamp`, `plant` and `television` return their parts, for `append_move`. Their front is toward `turn`: 0 is the camera at `yaw` 0. `hemo.Thing.rug` lies under everything. Blocks and posts make the rest, such as a cup at the height of a table, 0.75.
+- **Light:** the sun shines through windows that look toward `sun`, and leaves bright squares on the floor.
+
+Keep furniture clear of the walls and of a door that opens. [Dollhouse](../films/dollhouse/film.blood) shows all of
+this.
 
 ## Subtitles
 

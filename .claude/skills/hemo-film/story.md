@@ -62,6 +62,7 @@ One row per shot, before any code: from, to, who is in it, what happens, which f
   -52 on the right. At 90 we lose half of the face.
 - Keep the space between the camera and the faces empty. Houses, trees and cars go behind, at `z` -2.5 or less,
   unless the camera circles; then everything tall stays farther out than `away`.
+- Indoors, use `f.room`. Keep the camera side free of tall furniture, and let people come and go through a door.
 - Make them easy to tell apart: another color, and another hair or hat. Give everyone another `seed`.
 - Things that matter to the story move through the picture where a wide shot sees them.
 

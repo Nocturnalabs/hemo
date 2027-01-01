@@ -35,28 +35,28 @@ priv fn lit(v: View, color: Color, n: Spot) -> Color {
 
 /// One wall of something with corners.
 @derive(Copy)
-priv struct Wall { on: Surface, n: Spot, wide: f32 }
+priv struct Plate { on: Surface, n: Spot, wide: f32 }
 
 /// Side `k` of a box: 0 is its front, 1 its right, 2 its back and 3 its left.
-priv fn wall_of(at: Spot, turn: f32, w: f32, d: f32, k: u32) -> Wall {
+priv fn wall_of(at: Spot, turn: f32, w: f32, d: f32, k: u32) -> Plate {
     let way = wheel(turn + k.to_f32() * 90.0)
     let (wide, deep) = if k % 2 == 0 { (w, d) } else { (d, w) }
-    Wall { on: Surface { from: beside(at, way, -wide / 2.0, 0.0, deep / 2.0), right: spot(way.1, 0.0, -way.0), up: spot(0.0, 1.0, 0.0) }, n: spot(way.0, 0.0, way.1), wide }
+    Plate { on: Surface { from: beside(at, way, -wide / 2.0, 0.0, deep / 2.0), right: spot(way.1, 0.0, -way.0), up: spot(0.0, 1.0, 0.0) }, n: spot(way.0, 0.0, way.1), wide }
 }
 
 /// A flat piece with an outline on a surface.
-priv fn panel(mut f: Frame, v: View, s: Surface, shape: [Pt], color: Color, stuff: Stuff) {
+priv fn panel(mut f: Frame, v: View, s: Surface, shape: [Pt], color: Color, stuff: Stuff, line: f32 = 1.0) {
     let corners: Vec<Spot> = []
     for p in shape { corners.push(on_surface(s, p)) }
     f.sheet(v, corners, .Solid(color))
     weave(mut f, v, s, shape, stuff)
-    outline(mut f, v, corners)
+    outline_wide(mut f, v, corners, line)
 }
 
 priv fn quad(x: f32, y: f32, w: f32, h: f32) -> Vec<Pt> { [pt(x, y), pt(x + w, y), pt(x + w, y + h), pt(x, y + h)] }
 
 /// A window with its middle at `x`, which stands on `y`.
-priv fn window(mut f: Frame, v: View, wall: Wall, x: f32, y: f32, w: f32, h: f32) {
+priv fn window(mut f: Frame, v: View, wall: Plate, x: f32, y: f32, w: f32, h: f32) {
     let frame = lit(v, hex(0xf7f0e2), wall.n)
     panel(mut f, v, wall.on, quad(x - w / 2.0, y, w, h), frame, .Plain)
     let glass = lit(v, hex(0x8fd0e8), wall.n)
@@ -84,14 +84,14 @@ priv fn house(mut f: Frame, v: View, t: Thing, wall: Color, roof: Color, w: f32,
     let half = d / 2.0
     let long = std.f32.hypot(half, rise)
     // The two slopes of the roof, from the eaves up to the ridge.
-    let slopes: Vec<(Wall, f32, bool)> = []
+    let slopes: Vec<(Plate, f32, bool)> = []
     for k in [0u32, 2] {
         let way = wheel(turn + k.to_f32() * 90.0)
         let out = over / half
         let from = beside(t.at, way, -w / 2.0 - over, eaves - rise * out, half + over)
         let up = spot(-way.0 * half / long, rise / long, -way.1 * half / long)
         let n = spot(way.0 * rise / long, half / long, way.1 * rise / long)
-        slopes.push((Wall { on: Surface { from, right: spot(way.1, 0.0, -way.0), up }, n, wide: w + over * 2.0 }, long * (1.0 + out), faces(eye, from, n)))
+        slopes.push((Plate { on: Surface { from, right: spot(way.1, 0.0, -way.0), up }, n, wide: w + over * 2.0 }, long * (1.0 + out), faces(eye, from, n)))
     }
     for (s, high, front) in slopes { if !front { panel(mut f, v, s.on, quad(0.0, 0.0, s.wide, high), shade(roof, 0.6), .Plain) } }
     let chimney = Thing.block(beside(t.at, wheel(turn), w * 0.27, t.size - rise * 0.55, half * 0.4), w * 0.11, rise * 0.95, w * 0.11, turn, hex(0xb5614a)).of(.Brick)

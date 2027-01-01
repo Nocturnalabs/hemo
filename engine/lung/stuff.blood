@@ -4,7 +4,7 @@ namespace hemo
 
 /// A material. `Thing.of` gives one to a thing, and `Frame.field` and `Frame.floor` to the ground.
 @derive(Copy, Eq)
-pub enum Stuff { Plain, Brick, Stone, Planks, Tiles, Bark, Leaves, Grass, Dirt }
+pub enum Stuff { Plain, Brick, Stone, Planks, Tiles, Bark, Leaves, Grass, Dirt, Checks, Stripes }
 
 /// A surface in the world, measured in lengths to the right and up. With a radius it is rolled up
 /// into a post, and `to` is the radius at its upper end, `high` above the lower one.
@@ -45,6 +45,8 @@ priv fn bit_size(stuff: Stuff) -> Pt {
         .Bark => pt(0.11, 0.42)
         .Grass => pt(0.42, 0.42)
         .Dirt => pt(0.5, 0.5)
+        .Checks => pt(0.45, 0.45)
+        .Stripes => pt(0.24, 1.0)
         .Plain | .Leaves => pt(1.0, 1.0)
     }
 }
@@ -110,6 +112,14 @@ priv fn bits_at(stuff: Stuff, i: i32, j: i32, mut out: Vec<Bit>) {
                 out.push(Bit { corners: p, tone: if k == 1 { 2 } else { 0 } })
             }
         }
+        // Every other square or stripe is darker.
+        .Checks => {
+            let x = i.to_f32() * size.x
+            out.push(Bit { corners: quad(x, y, size.x, size.y), tone: if (i + j + 4096) % 2 == 0 { 0 } else { 2 } })
+        }
+        .Stripes => {
+            if (i + 4096) % 2 == 0 { out.push(Bit { corners: quad(i.to_f32() * size.x, y, size.x, size.y), tone: 2 }) }
+        }
         .Plain | .Leaves => {}
     }
 }
@@ -140,22 +150,46 @@ priv fn cut_to(bit: [Pt], shape: [Pt]) -> Vec<Pt> {
 }
 
 /// Draws the bits of a material over a surface that already has its color.
-priv fn weave(mut f: Frame, v: View, s: Surface, shape: [Pt], stuff: Stuff) {
+priv fn weave(mut f: Frame, v: View, s: Surface, shape: [Pt], stuff: Stuff) { weave_around(mut f, v, s, shape, [], stuff) }
+
+/// What is left of a line outside of an upright box, given by its lower left and upper right corners.
+priv fn trim(a: Pt, b: Pt, box: (Pt, Pt)) -> Vec<(Pt, Pt)> {
+    let (lo, hi) = box
+    let (from, to) = (0.0f32, 1.0f32)
+    for (p, d, l, h) in [(a.x, b.x - a.x, lo.x, hi.x), (a.y, b.y - a.y, lo.y, hi.y)] {
+        if std.f32.abs(d) < 0.00001 {
+            if p <= l || p >= h { return [(a, b)] }
+            continue
+        }
+        let (t0, t1) = ((l - p) / d, (h - p) / d)
+        from = std.f32.max(from, std.f32.min(t0, t1))
+        to = std.f32.min(to, std.f32.max(t0, t1))
+    }
+    if from >= to { return [(a, b)] }
+    let out: Vec<(Pt, Pt)> = []
+    if from > 0.0 { out.push((a, pt(lerp(a.x, b.x, from), lerp(a.y, b.y, from)))) }
+    if to < 1.0 { out.push((pt(lerp(a.x, b.x, to), lerp(a.y, b.y, to)), b)) }
+    out
+}
+
+/// The same with openings, which are upright boxes that do not touch each other.
+priv fn weave_around(mut f: Frame, v: View, s: Surface, shape: [Pt], holes: [(Pt, Pt)], stuff: Stuff) {
     if stuff is .Plain || stuff is .Leaves || shape.len() < 3 { return }
     let (lo, hi) = (shape[0], shape[0])
     for p in shape {
         lo = pt(std.f32.min(lo.x, p.x), std.f32.min(lo.y, p.y))
         hi = pt(std.f32.max(hi.x, p.x), std.f32.max(hi.y, p.y))
     }
-    let .Some(middle) = f.see(v, on_surface(s, pt((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0))) else { return }
+    // When the camera stands over the middle, what it looks at tells the size.
+    let size_at = if f.see(v, on_surface(s, pt((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0))) is .Some(middle) { middle.scale } else { f.h / v.tall }
     let size = bit_size(stuff)
     // Far away, bits would only flicker.
-    let clear = clamp01((middle.scale * size.y - 3.0) / 6.0)
+    let clear = clamp01((size_at * size.y - 3.0) / 6.0)
     if clear <= 0.0 { return }
     let eye = eye_of(v)
     let tones: Vec<Path> = [Path.new(), Path.new(), Path.new()]
     let lines = Path.new()
-    let outlined = stuff is .Brick || stuff is .Stone || stuff is .Planks || stuff is .Tiles
+    let outlined = stuff is .Brick || stuff is .Stone || stuff is .Planks || stuff is .Tiles || stuff is .Checks
     for j in std.f32.floor(lo.y / size.y).to_i32()..std.f32.ceil(hi.y / size.y).to_i32() {
         for i in std.f32.floor(lo.x / size.x).to_i32() - 1..std.f32.ceil(hi.x / size.x).to_i32() + 1 {
             let bits: Vec<Bit> = []
@@ -170,14 +204,40 @@ priv fn weave(mut f: Frame, v: View, s: Surface, shape: [Pt], stuff: Stuff) {
                 if inside.len() < 3 { continue }
                 let corners: Vec<Spot> = []
                 for p in inside { corners.push(on_surface(s, p)) }
-                if outlined { lay(f, v, corners, mut lines) }
+                let cuts: Vec<(Pt, Pt)> = []
+                for (l, h) in holes {
+                    let piece = cut_to(inside, [l, pt(h.x, l.y), h, pt(l.x, h.y)])
+                    if piece.len() < 3 { continue }
+                    cuts.push((l, h))
+                    if b.tone == 1 { continue }
+                    // The other way around, a shape takes away what is there.
+                    let back: Vec<Spot> = []
+                    for n in 0..piece.len() { back.push(on_surface(s, piece[piece.len() - 1 - n])) }
+                    lay(f, v, back, mut tones[b.tone])
+                }
                 if b.tone != 1 { lay(f, v, corners, mut tones[b.tone]) }
+                if !outlined { continue }
+                if cuts.len() == 0 { lay(f, v, corners, mut lines); continue }
+                for n in 0..inside.len() {
+                    let rest: Vec<(Pt, Pt)> = [(inside[n], inside[(n + 1) % inside.len()])]
+                    for c in cuts {
+                        let next: Vec<(Pt, Pt)> = []
+                        for (p, q) in rest { next.append_move(trim(p, q, c)) }
+                        rest = next
+                    }
+                    for (p, q) in rest {
+                        let .Some(from) = f.see(v, on_surface(s, p)) else { continue }
+                        let .Some(to) = f.see(v, on_surface(s, q)) else { continue }
+                        lines.move_to(from.x, from.y)
+                        lines.line_to(to.x, to.y)
+                    }
+                }
             }
         }
     }
     f.canvas.fill(tones[0], .Solid(NIGHT.fade((if outlined { 0.13 } else { 0.3 }) * clear)))
     f.canvas.fill(tones[2], .Solid(hex(0xfff6dc).fade(0.17 * clear)))
-    if outlined { f.canvas.stroke(lines, std.f32.max(middle.scale * 0.012, 0.8), .Solid(NIGHT.fade(0.42 * clear))) }
+    if outlined { f.canvas.stroke(lines, std.f32.max(size_at * 0.012, 0.8), .Solid(NIGHT.fade(0.42 * clear))) }
 }
 
 /// Fills a flat shape on the ground with a material, such as a path of `.Stone`. Like a `sheet`, but

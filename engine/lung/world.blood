@@ -13,6 +13,9 @@ pub enum Form {
     House { wall: Color, roof: Color, w: f32, d: f32, turn: f32 }
     Car { color: Color, turn: f32, rolled: f32 }
     Cliff { rock: Color, top: Color, w: f32, d: f32, turn: f32 }
+    /// The moving part of a door.
+    Leaf { color: Color, w: f32, turn: f32 }
+    Rug { color: Color, w: f32, d: f32, turn: f32 }
 }
 
 /// One thing in a world. `at` is the middle of its bottom, or of a whole ball.
@@ -34,7 +37,13 @@ priv const NIGHT: Color = Color { r: 0.09, g: 0.07, b: 0.13 }
 
 /// Draws `things` with their shadows, seen through `v`.
 pub fn Frame.world(mut f: Frame, v: View, things: [Thing]) {
+    for t in things { if t.form is .Rug { color, w, d, turn } { rug_on(mut f, v, t.at, color, w, d, turn) } }
     for t in things { cast(mut f, v, t) }
+    stand_all(mut f, v, things)
+}
+
+/// Draws things without their shadows, from far to near.
+priv fn stand_all(mut f: Frame, v: View, things: [Thing]) {
     for i in far_to_near(v, things) {
         let t = things[i]
         match t.form {
@@ -45,12 +54,15 @@ pub fn Frame.world(mut f: Frame, v: View, things: [Thing]) {
             .House { wall, roof, w, d, turn } => house(mut f, v, t, wall, roof, w, d, turn)
             .Car { color, turn, rolled } => car(mut f, v, t, color, turn, rolled)
             .Cliff { rock, top, w, d, turn } => cliff(mut f, v, t, rock, top, w, d, turn)
+            .Leaf { color, w, turn } => door_leaf(mut f, v, t, color, w, turn)
+            .Rug { .. } => {}
         }
     }
 }
 
-/// The room that a thing takes up: some corners, and how far it reaches around them.
-priv struct Room { corners: Vec<Spot>, r: f32, walls: Vec<(Spot, Spot)> }
+/// The room that a thing takes up: some corners, and how far it reaches around them. Only a ball also
+/// reaches up and down.
+priv struct Bulk { corners: Vec<Spot>, r: f32, ball: bool, walls: Vec<(Spot, Spot)> }
 
 /// The box of a thing with corners: how wide, deep and turned it is.
 priv fn box_of(t: Thing) -> Option<(f32, f32, f32)> {
@@ -58,12 +70,14 @@ priv fn box_of(t: Thing) -> Option<(f32, f32, f32)> {
         .Block { w, d, turn, .. } => .Some((w, d, turn))
         .House { w, d, turn, .. } => .Some((w, d, turn))
         .Cliff { w, d, turn, .. } => .Some((w, d, turn))
+        .Leaf { w, turn, .. } => .Some((w, LEAF, turn))
+        .Rug { w, d, turn, .. } => .Some((w, d, turn))
         .Car { turn, .. } => .Some((t.size, t.size * 2.27, turn))
         _ => .None
     }
 }
 
-priv fn room_of(t: Thing) -> Room {
+priv fn bulk_of(t: Thing) -> Bulk {
     let up = spot(t.at.x, t.at.y + t.size, t.at.z)
     let corners: Vec<Spot> = []
     let walls: Vec<(Spot, Spot)> = []
@@ -75,33 +89,44 @@ priv fn room_of(t: Thing) -> Room {
         }
         walls.push((up, spot(0.0, 1.0, 0.0)))
         walls.push((t.at, spot(0.0, -1.0, 0.0)))
-        return Room { corners, r: 0.0, walls }
+        return Bulk { corners, r: 0.0, ball: false, walls }
     }
     match t.form {
-        .Ball { .. } => Room { corners: [t.at], r: t.size, walls }
-        .Post { bottom, top, .. } => Room { corners: [t.at, up], r: std.f32.max(bottom, top) * 0.8, walls }
-        _ => Room { corners: [t.at, up], r: t.size * 0.12, walls }
+        .Ball { .. } => Bulk { corners: [t.at], r: t.size, ball: true, walls }
+        .Post { bottom, top, .. } => Bulk { corners: [t.at, up], r: std.f32.max(bottom, top) * 0.8, ball: false, walls }
+        _ => Bulk { corners: [t.at, up], r: t.size * 0.12, ball: false, walls }
     }
 }
 
-/// Whether `b` covers `a` because a wall of `a` lies between them. Nothing when no wall does.
-priv fn beyond(eye: Spot, a: Room, b: Room) -> Option<bool> {
+/// Whether `b` covers `a` because walls of theirs lie between them. Nothing when no wall does, or when
+/// two walls disagree: then the two are beside each other in the picture, and any order is right.
+priv fn beyond(eye: Spot, a: Bulk, b: Bulk) -> Option<bool> {
+    let (over, under) = (false, false)
+    for yes in between(eye, a, b) { if yes { over = true } else { under = true } }
+    for yes in between(eye, b, a) { if yes { under = true } else { over = true } }
+    if over == under { .None } else { .Some(over) }
+}
+
+/// For each wall of `a` with `b` beyond it, whether we look at its outer side.
+priv fn between(eye: Spot, a: Bulk, b: Bulk) -> Vec<bool> {
+    let out: Vec<bool> = []
     for (at, n) in a.walls {
         let low: f32 = 1000000.0
         for p in b.corners { low = std.f32.min(low, (p.x - at.x) * n.x + (p.y - at.y) * n.y + (p.z - at.z) * n.z) }
-        if low - b.r >= -0.03 { return .Some(faces(eye, at, n)) }
+        let reach = if b.ball { b.r } else { b.r * std.f32.hypot(n.x, n.z) }
+        if low - reach >= -0.03 { out.push(faces(eye, at, n)) }
     }
-    .None
+    out
 }
 
 /// The order in which to draw things. Small ones go by their distance. Something with walls is before
 /// or behind another thing depending on which side of a wall that is, however big they are.
 priv fn far_to_near(v: View, things: [Thing]) -> Vec<u64> {
     let eye = eye_of(v)
-    let rooms: Vec<Room> = []
+    let bulks: Vec<Bulk> = []
     let depth: Vec<f32> = []
     for t in things {
-        rooms.push(room_of(t))
+        bulks.push(bulk_of(t))
         // Compare middles, so that a ball on a post is not hidden by it.
         depth.push(turned(v, if t.form is .Ball { .. } { t.at } else { spot(t.at.x, t.at.y + t.size / 2.0, t.at.z) }).z)
     }
@@ -112,7 +137,7 @@ priv fn far_to_near(v: View, things: [Thing]) -> Vec<u64> {
     let waits: Vec<u32> = []
     for _ in things { covers.push([]); waits.push(0) }
     for i in 0..things.len() { for k in i + 1..things.len() {
-        let over = if beyond(eye, rooms[i], rooms[k]) is .Some(yes) { yes } else if beyond(eye, rooms[k], rooms[i]) is .Some(yes) { !yes } else { continue }
+        let .Some(over) = beyond(eye, bulks[i], bulks[k]) else { continue }
         if over { covers[i].push(k); waits[k] += 1 } else { covers[k].push(i); waits[i] += 1 }
     } }
     let out: Vec<u64> = []
@@ -136,42 +161,48 @@ priv fn far_to_near(v: View, things: [Thing]) -> Vec<u64> {
 
 /// A shadow on the ground that points away from the sun.
 priv fn cast(mut f: Frame, v: View, t: Thing) {
-    let (s, c) = wheel(v.sun)
+    let shape: Vec<Spot> = []
+    for p in shadow_of(v.sun, t, 0.0, 0.75) { shape.push(spot(p.x, 0.0, p.y)) }
+    if shape.len() > 2 { f.sheet(v, shape, .Solid(NIGHT.fade(if box_of(t) is .Some(_) { 0.2 } else { 0.17 }))) }
+}
+
+/// The outline of a shadow on a floor `ground` high, as `x` and `z`. Something 1 high has one `long`.
+priv fn shadow_of(sun: f32, t: Thing, ground: f32, long: f32) -> Vec<Pt> {
+    let (s, c) = wheel(sun)
+    if t.form is .Rug { .. } { return [] }
     if box_of(t) is .Some((w, d, turn)) {
         // The shadow of something with corners has corners too.
         let house = t.form is .House { .. }
+        let straight = t.form is .Block { .. } || t.form is .Leaf { .. }
         let marks: Vec<Pt> = []
         for (a, b, y) in [(-0.5f32, 0.5f32, 0.0f32), (0.5, 0.5, 0.0), (0.5, -0.5, 0.0), (-0.5, -0.5, 0.0), (-0.5, 0.5, 1.0), (0.5, 0.5, 1.0), (0.5, -0.5, 1.0), (-0.5, -0.5, 1.0)] {
             // The ridge of a roof is over the middle, and cliffs and cars are narrower at the top.
-            let thin: f32 = if y > 0.5 && house { 0.0 } else if y > 0.5 && !(t.form is .Block { .. }) { 0.8 } else { 1.0 }
-            let p = beside(t.at, wheel(turn), a * w * (if house { 1.0 } else { thin }), y * t.size, b * d * thin)
-            marks.push(pt(p.x - s * p.y * 0.75, p.z - c * p.y * 0.75))
+            let thin: f32 = if y > 0.5 && house { 0.0 } else if y > 0.5 && !straight { 0.8 } else { 1.0 }
+            let p = beside(t.at, wheel(turn), a * w * (if house { 1.0 } else { thin }), y * t.size - ground, b * d * thin)
+            marks.push(pt(p.x - s * p.y * long, p.z - c * p.y * long))
             if house && y > 0.5 {
-                let eaves = beside(t.at, wheel(turn), a * w, t.size * 0.55, b * d * 1.1)
-                marks.push(pt(eaves.x - s * eaves.y * 0.75, eaves.z - c * eaves.y * 0.75))
+                let eaves = beside(t.at, wheel(turn), a * w, t.size * 0.55 - ground, b * d * 1.1)
+                marks.push(pt(eaves.x - s * eaves.y * long, eaves.z - c * eaves.y * long))
             }
         }
-        let shape: Vec<Spot> = []
-        for p in wrap(marks) { shape.push(spot(p.x, 0.0, p.y)) }
-        f.sheet(v, shape, .Solid(NIGHT.fade(0.2)))
-        return
+        return wrap(marks)
     }
+    let low = t.at.y - ground
     let (from, to, r0, r1) = match t.form {
-        .Person { .. } => (t.at.y, t.at.y + t.size * 0.85, t.size * 0.13, t.size * 0.17)
-        .Ball { .. } => (std.f32.max(t.at.y - t.size, 0.0), t.at.y + t.size * 0.4, t.size * 0.9, t.size * 0.9)
-        .Post { bottom, top, .. } => (t.at.y, t.at.y + t.size, bottom, std.f32.max(top, 0.01))
-        _ => return
+        .Person { .. } => (low, low + t.size * 0.85, t.size * 0.13, t.size * 0.17)
+        .Ball { .. } => (std.f32.max(low - t.size, 0.0), low + t.size * 0.4, t.size * 0.9, t.size * 0.9)
+        .Post { bottom, top, .. } => (low, low + t.size, bottom, std.f32.max(top, 0.01))
+        _ => return []
     }
-    let long: f32 = 0.75
-    let points: Vec<Spot> = []
+    let points: Vec<Pt> = []
     for i in 0..32u32 {
         // Half a circle at the far end, and the other half at the feet.
         let (a, b) = std.f32.sin_cos(i.to_f32() * 6.2831855 / 31.0)
         let along = a * -s + b * -c
         let (up, r) = if along > 0.0 { (to, r1) } else { (from, r0) }
-        points.push(spot(t.at.x - s * up * long + a * r, 0.0, t.at.z - c * up * long + b * r))
+        points.push(pt(t.at.x - s * up * long + a * r, t.at.z - c * up * long + b * r))
     }
-    f.sheet(v, points, .Solid(NIGHT.fade(0.17)))
+    points
 }
 
 /// Where the sun is, as the camera sees it.
@@ -190,6 +221,9 @@ priv fn person(mut f: Frame, v: View, t: Thing, who: Actor, act: Act) {
 }
 
 priv fn edge(mut f: Frame, path: Path, scale: f32) { f.canvas.stroke(path, std.f32.max(scale * 0.03, 1.5), .Solid(NIGHT)) }
+
+/// How thick the outline of something is when its thinnest part is `size`: table legs have finer lines.
+priv fn fine(size: f32) -> f32 { std.f32.min(std.f32.max(size / 0.16, 0.35), 1.0) }
 
 priv fn ball(mut f: Frame, v: View, t: Thing, color: Color) {
     let .Some(s) = f.see(v, t.at) else { return }
@@ -241,6 +275,7 @@ priv fn post(mut f: Frame, v: View, t: Thing, color: Color, bottom: f32, top: f3
     let low = Round { x: a.x, y: a.y, rx: bottom * a.scale, ry: bottom * a.scale * std.f32.abs(tip) }
     let high = Round { x: b.x, y: b.y, rx: top * b.scale, ry: top * b.scale * std.f32.abs(tip) }
     let shape = hull([low, high])
+    let line = fine(std.f32.max(bottom, top) * 2.0)
     let (side, front) = v.light()
     let r = std.f32.max(low.rx, high.rx)
     let bright = a.x + side * r * 0.6
@@ -251,34 +286,33 @@ priv fn post(mut f: Frame, v: View, t: Thing, color: Color, bottom: f32, top: f3
         let around = 6.2831855 * bottom
         weave(mut f, v, Surface { from: t.at, right: spot(1.0, 0.0, 0.0), up: spot(0.0, 1.0, 0.0), r: bottom, to: top, high: t.size }, [pt(0.0, 0.0), pt(around, 0.0), pt(around, t.size), pt(0.0, t.size)], t.stuff)
     }
-    edge(mut f, shape, a.scale)
+    edge(mut f, shape, a.scale * line)
     if tip > 0.02 && top > 0.01 {
         let lid = hull([high])
         f.canvas.fill(lid, .Solid(shine(color, 0.2)))
-        edge(mut f, lid, a.scale)
+        edge(mut f, lid, a.scale * line)
     }
 }
 
 priv fn block(mut f: Frame, v: View, t: Thing, color: Color, w: f32, d: f32, turn: f32) {
     let (ls, lc) = wheel(v.sun)
     let eye = eye_of(v)
+    let line = fine(std.f32.min(std.f32.min(w, d), t.size))
     for k in 0..4u32 {
         let side = wall_of(t.at, turn, w, d, k)
         if !faces(eye, side.on.from, side.n) { continue }
         let light = side.n.x * ls + side.n.z * lc
-        panel(mut f, v, side.on, quad(0.0, 0.0, side.wide, t.size), shade(color, 0.3 - 0.28 * light), t.stuff)
+        panel(mut f, v, side.on, quad(0.0, 0.0, side.wide, t.size), shade(color, 0.3 - 0.28 * light), t.stuff, line)
     }
     if eye.y > t.at.y + t.size {
         let way = wheel(turn)
         let lid = Surface { from: beside(t.at, way, -w / 2.0, t.size, d / 2.0), right: spot(way.1, 0.0, -way.0), up: spot(-way.0, 0.0, -way.1) }
         // Bricks and tiles are only seen from the side.
-        panel(mut f, v, lid, quad(0.0, 0.0, w, d), shine(color, 0.18), if t.stuff is .Planks || t.stuff is .Stone { t.stuff } else { .Plain })
+        panel(mut f, v, lid, quad(0.0, 0.0, w, d), shine(color, 0.18), if t.stuff is .Planks || t.stuff is .Stone { t.stuff } else { .Plain }, line)
     }
 }
 
-/// The outline of a flat shape in the world.
-priv fn outline(mut f: Frame, v: View, points: [Spot]) { outline_wide(mut f, v, points, 1.0) }
-
+/// The outline of a flat shape in the world, `more` times as wide as usual.
 priv fn outline_wide(mut f: Frame, v: View, points: [Spot], more: f32) {
     let line = Path.new()
     let scale: f32 = 0.0

@@ -139,6 +139,20 @@ More things: `hemo.Thing.house(at, w, h, d, turn, wall, roof)`, `hemo.Thing.car(
 `thing.of(.Brick)`, Stone, Planks, Tiles, Bark (posts), Leaves (balls). Ground: `f.field(v, .Grass, color)` up to
 the horizon, `f.floor(v, corners, .Stone, color)` for paths (no dents in the shape). `films/side-street` uses all.
 
+Indoors, `f.room` takes the place of `f.world`; draw sky and ground first, since holes in the walls are real:
+
+```rust
+f.room(v, hemo.Room { w: 5.0, d: 4.0, wall: color, paper: .Stripes, boards: .Planks }, [
+    hemo.Fixture.window(.Back, -1.0), hemo.Fixture.door(.Back, 1.2, open, color),   // open: 0 to 1
+    hemo.Fixture.picture(.Left, 0.0, color), hemo.Fixture.arch(.Right, 0.0)], things)
+```
+
+Walls between the camera and the room are left out, so film from anywhere. Furniture, for `things.append_move`:
+`hemo.table(at, w, d, turn, color)`, `chair(at, turn, color)`, `sofa(at, w, turn, color)`, `bed(at, w, turn, blanket)`,
+`cupboard(at, w, h, turn, color)`, `bookcase(at, w, h, turn, color)`, `lamp(at, h, shade)`, `plant(at, h, pot, leaves)`,
+`television(at, w, turn, picture)`, and `things.push(hemo.Thing.rug(at, w, d, turn, color))`. Leave 1 meter free where a
+door opens. Example: `films/dollhouse`.
+
 Meters; x right, y up, z toward the camera at yaw 0. Animate `yaw` to circle, and cut between views. Keep
 things farther out than `away`, or low, so the camera does not pass through them, and do not let them
 stick into each other. Place hills, clouds and the sun with `f.toward(v, direction)` or

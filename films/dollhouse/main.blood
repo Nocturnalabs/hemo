@@ -1,0 +1,6 @@
+namespace dollhouse
+
+/// `blood run dollhouse.main -- -o out/dollhouse.mp4`
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } { hemo.run(Dollhouse {}) }
+}
