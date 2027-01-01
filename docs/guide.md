@@ -248,10 +248,13 @@ fn draw(film: Promo, mut f: hemo.Frame) {
 - **Costumes:** start from `hemo.Actor.boss()`, `gentleman`, `chef`, `builder`, `police`, `doctor`, `king` or `sheriff`, and change what you like: `hemo.Actor { hair: .Curls, ..hemo.Actor.chef() }`.
 - **Clothes:** `outfit` is `.Plain`, `.Suit`, `.Uniform`, `.Coat`, `.Dress`, `.Apron` or `.Vest`, in the colors `shirt` and `trim`. `hat` is `.Beanie`, `.Cap`, `.Top`, `.Hard`, `.Crown`, `.Chef`, `.Police` or `.Cowboy`, in `hat_color`. Add `glasses` (`.Round`, `.Shades`), a `beard` (`.Moustache`, `.Full`) in the color of the hair, and a `cape: .Some(color)`. [Dress Up](../films/dress-up/film.blood) shows them.
 - **Faces:** `calm`, `happy`, `angry`, `sad`, `shocked`, `smug` and `bored`. `Face.mix` goes from one to another.
-- **Hands:** `rest`, `hips`, `shrug`, `point`, `wave`, `think` and `watch`, with `Hands.mix`.
+- **Hands:** `rest`, `hips`, `shrug`, `point`, `wave`, `think`, `watch` and `up`, with `Hands.mix`.
+- **Holding:** `right: .Some(.Cup(color))` puts something into the right hand, and `left` into the left one. There are `.Phone`, `.Cup`, `.Bag`, `.Box`, `.Book`, `.Flower`, `.Umbrella`, `.Balloon` and `.Stick`. The hands `hold`, `sip`, `carry` (for boxes and books) and `raise` (for umbrellas and balloons) go with them.
 - **Turning:** `turn` is in degrees: 0 faces us, 90 faces right, 180 faces away and -90 faces left. `head` turns the head on top of that, and `sun` says where the light comes from.
 - **Body:** `look`, `lean`, `tilt`, `squash`, `jump`, and `flush` to color the face.
-- **Walking:** move `x` yourself, and set `walked` to the pixels covered so far and `walking` to 1. The feet then stay put on the ground.
+- **Walking:** move `x` yourself, and set `walked` to the pixels covered so far and `walking` to 1. The feet then stay put on the ground. `running: 1.0` makes it a run.
+- **Sitting:** `sit: 1.0` with the height of the `seat`, where 0 is the ground. Animate `sit` from 0 to 1 to sit down.
+- **Lying and falling:** `lie: 1.0` is flat on the back and `-1.0` on the face, with the feet where they stood. The way from 0 is a fall, which looks best when it speeds up.
 - **Talking:** list recordings in `voices`. `f.say` plays one and returns its mouth. It listens to loudness and tone, so music in the recording moves the mouth too. Record each character in a file of their own.
 
 ## A world to walk around in
@@ -273,7 +276,7 @@ f.world(v, [
 
 - **Space:** `x` goes right, `y` up and `z` toward the camera at `yaw` 0. Think in meters.
 - **Camera:** it looks at `at` from `away` meters, tilted down by `pitch`, and shows `tall` meters from top to bottom. For several aspect ratios, make `tall` bigger when the picture is narrow.
-- **Things:** `person`, `ball`, `block` and `post`, which is also a cone when its top is 0. Near ones cover far ones, and all cast a shadow away from `sun`. In `Act`, `turn` is now a direction in the world, and `walked` and `jump` are in meters.
+- **Things:** `person`, `ball`, `block` and `post`, which is also a cone when its top is 0. Near ones cover far ones, and all cast a shadow away from `sun`. In `Act`, `turn` is now a direction in the world, and `walked`, `jump` and `seat` are in meters.
 - **Bigger things:** `house`, `car` and `cliff`, whose sizes are in meters too. `hemo.tree(at, height, color)` returns a trunk and its leaves, so add it with `things.append_move(...)`. Give a car the meters it has driven as `rolled`, and its wheels turn.
 - **Materials:** `hemo.Thing.block(...).of(.Brick)` makes a thing of `.Brick`, `.Stone`, `.Planks`, `.Tiles`, `.Bark`, `.Checks` or `.Stripes`, and `.Leaves` turns a ball into the crown of a tree.
 - **Ground and sky:** `f.field(v, .Grass, color)` covers the ground up to the horizon. `f.floor` lays a path of `.Stone`, `.Planks` or `.Dirt`, and `f.sheet` lays plain flat shapes. `f.horizon`, `f.toward` and `f.bearing` place the sky and the hills, so that they pass by as the camera turns.
@@ -306,6 +309,7 @@ f.room(v, hemo.Room { w: 5.0, d: 4.0, paper: .Stripes }, [
 - **Fixtures:** `window`, `door`, `arch` and `picture`. Doors and windows are real holes, so draw the sky and the ground first. A door goes from shut at 0 to wide open at 1. `.sized(w, h)` changes the size.
 - **Coming in:** pass everyone to `f.room`, also those outside. They are seen through the holes, and can walk in through a door that stands open.
 - **Furniture:** `table`, `chair`, `sofa`, `bed`, `cupboard`, `bookcase`, `lamp`, `plant` and `television` return their parts, for `append_move`. Their front is toward `turn`: 0 is the camera at `yaw` 0. `hemo.Thing.rug` lies under everything. Blocks and posts make the rest, such as a cup at the height of a table, 0.75.
+- **Using it:** whoever sits on a chair stands at the same place with the same `turn`, `sit: 1.0` and `seat: 0.46`. A sofa needs `seat: 0.45` and a place 0.2 in front of its middle. Whoever sleeps in a bed has their feet 0.85 in front of its middle and 0.49 high, its `turn`, and `lie: 1.0`.
 - **Light:** the sun shines through windows that look toward `sun`, and leaves bright squares on the floor.
 
 Keep furniture clear of the walls and of a door that opens. [Dollhouse](../films/dollhouse/film.blood) shows all of

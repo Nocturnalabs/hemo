@@ -1,4 +1,5 @@
-/// Dollhouse: a camera circles a furnished room and then stands inside it while someone comes in.
+/// Dollhouse: a camera circles a room in which one sleeps and one reads, and then stands inside it while
+/// someone comes in with a present.
 namespace dollhouse
 
 priv const SUN: f32 = -140.0
@@ -50,12 +51,16 @@ priv fn inside(t: f32) -> Vec<hemo.Thing> {
     if t > IN { all.append_move(hemo.tree(hemo.spot(-2.6, 0.0, -6.0), 3.6, hemo.hex(0x4f9a52))) }
     // A cup on the table.
     all.push(hemo.Thing.post(hemo.spot(-0.7, 0.75, -0.05), 0.045, 0.05, 0.1, hemo.hex(0xf4f0ff)))
+    // One sleeps, and one sits on the sofa with a book and looks up at the door.
+    all.push(hemo.Thing.person(hemo.spot(-2.3, 0.49, 1.95), 1.7, hemo.Actor { hair: .Curls, seed: 5, shirt: hemo.hex(0xe8879b) }, hemo.Act { turn: 0.0, lie: 1.0, face: hemo.Face { eyes: 0.0, smile: 0.5 } }))
+    let hears = hemo.spring(t, 1.0, IN + 0.8, 0.4, 0.2)
+    all.push(hemo.Thing.person(hemo.spot(-0.5, 0.0, -1.32), 1.7, hemo.Actor { hair: .Bob, seed: 3, shirt: hemo.hex(0x5a4f9a) }, hemo.Act { turn: 0.0, head: 62.0 * hears, sit: 1.0, seat: 0.45, hands: hemo.Hands.carry(), right: .Some(.Book(hemo.hex(0xc94f4f))), look: hemo.pt(0.0, 0.7 * (1.0 - hears)), face: hemo.Face.mix(hemo.Face.calm(), hemo.Face.happy(), hears) }))
     if t < 7.0 { return all }
     // He waits outside, and comes in when the door is open.
     let walked = hemo.interpolate(t, IN + 1.1, IN + 3.1, 0.0, 2.6)
     let walking = if t > IN + 1.1 && t < IN + 3.1 { 1.0 } else { 0.0 }
     let hello = hemo.spring(t, 1.0, IN + 3.2, 0.4, 0.2)
-    all.push(hemo.Thing.person(hemo.spot(1.5, 0.0, -3.5 + walked), 1.7, hemo.Actor { hat: .Beanie, seed: 4, shirt: hemo.hex(0x3b8796) }, hemo.Act { turn: 0.0, walked, walking, hands: hemo.Hands.mix(hemo.Hands.rest(), hemo.Hands.wave(t), hello), face: hemo.Face.mix(hemo.Face.calm(), hemo.Face.happy(), hello) }))
+    all.push(hemo.Thing.person(hemo.spot(1.5, 0.0, -3.5 + walked), 1.7, hemo.Actor { hat: .Beanie, seed: 4, shirt: hemo.hex(0x3b8796) }, hemo.Act { turn: 0.0, walked, walking, hands: hemo.Hands.carry(), right: .Some(.Box(hemo.hex(0xd8a25a))), face: hemo.Face.mix(hemo.Face.calm(), hemo.Face.happy(), hello) }))
     all
 }
 

@@ -5,6 +5,8 @@ namespace hemo
 pub enum Form {
     /// A character. `Act.turn` is a direction in the world, so the camera can walk around them.
     Person { who: Actor, act: Act }
+    /// The lower legs of someone who sits, which may be under a table while the rest is above.
+    Shins { who: Actor, act: Act }
     Ball { color: Color }
     /// A block that stands on its bottom.
     Block { color: Color, w: f32, d: f32, turn: f32 }
@@ -43,11 +45,17 @@ pub fn Frame.world(mut f: Frame, v: View, things: [Thing]) {
 }
 
 /// Draws things without their shadows, from far to near.
-priv fn stand_all(mut f: Frame, v: View, things: [Thing]) {
+priv fn stand_all(mut f: Frame, v: View, given: [Thing]) {
+    let things: Vec<Thing> = []
+    for t in given {
+        things.push(t)
+        if t.form is .Person { who, act } { if sits(act) { things.push(Thing { form: .Shins { who, act }, ..t }) } }
+    }
     for i in far_to_near(v, things) {
         let t = things[i]
         match t.form {
-            .Person { who, act } => person(mut f, v, t, who, act)
+            .Person { who, act } => person(mut f, v, t, who, act, if sits(act) { .Rest } else { .All })
+            .Shins { who, act } => person(mut f, v, t, who, act, .Shins)
             .Ball { color } => ball(mut f, v, t, color)
             .Block { color, w, d, turn } => block(mut f, v, t, color, w, d, turn)
             .Post { color, bottom, top } => post(mut f, v, t, color, bottom, top)
@@ -92,10 +100,34 @@ priv fn bulk_of(t: Thing) -> Bulk {
         return Bulk { corners, r: 0.0, ball: false, walls }
     }
     match t.form {
+        .Shins { act, .. } => {
+            let (at, high) = (beside(t.at, wheel(act.turn), 0.0, 0.0, t.size * 0.2), act.seat + act.jump)
+            return Bulk { corners: [spot(at.x, at.y + std.f32.max(high - t.size * 0.3, 0.0), at.z), spot(at.x, at.y + std.f32.max(high - 0.02, 0.0), at.z)], r: t.size * 0.03, ball: false, walls }
+        }
+        .Person { act, .. } => {
+            if std.f32.abs(act.lie) > 0.05 {
+                for (p, r, y) in lying_at(t, act) { for (a, b) in [(-r, -r), (r, -r), (r, r), (-r, r)] { for h in [y, y + t.size * 0.3] { corners.push(spot(p.x + a, p.y + h, p.z + b)) } } }
+                return Bulk { corners, r: 0.0, ball: false, walls }
+            }
+            if sits(act) { return Bulk { corners: [spot(t.at.x, t.at.y + act.seat * act.sit, t.at.z), up], r: t.size * 0.1, ball: false, walls } }
+        }
+        _ => {}
+    }
+    match t.form {
         .Ball { .. } => Bulk { corners: [t.at], r: t.size, ball: true, walls }
         .Post { bottom, top, .. } => Bulk { corners: [t.at, up], r: std.f32.max(bottom, top) * 0.8, ball: false, walls }
         _ => Bulk { corners: [t.at, up], r: t.size * 0.12, ball: false, walls }
     }
+}
+
+/// Whether someone sits so much that their legs are bent.
+priv fn sits(act: Act) -> bool { act.sit > 0.02 && std.f32.abs(act.lie) <= 0.05 }
+
+/// The feet and the head of someone who falls or lies, how wide they are there, and how high.
+priv fn lying_at(t: Thing, act: Act) -> [(Spot, f32, f32); 2] {
+    let (s, c) = wheel(act.lie * 90.0)
+    let head = beside(t.at, wheel(act.turn), 0.0, t.size * 0.77 * c, -t.size * 0.77 * s)
+    [(t.at, t.size * 0.06, act.jump), (head, t.size * 0.18, act.jump + t.size * 0.06)]
 }
 
 /// Whether `b` covers `a` because walls of theirs lie between them. Nothing when no wall does, or when
@@ -119,6 +151,12 @@ priv fn between(eye: Spot, a: Bulk, b: Bulk) -> Vec<bool> {
     out
 }
 
+/// The middle of someone who does not stand upright.
+priv fn fallen_middle(t: Thing) -> Option<Spot> {
+    if t.form is .Person { act, .. } { if std.f32.abs(act.lie) > 0.05 { let ends = lying_at(t, act); return .Some(mix_spot(ends[0].0, ends[1].0, 0.6)) } }
+    .None
+}
+
 /// The order in which to draw things. Small ones go by their distance. Something with walls is before
 /// or behind another thing depending on which side of a wall that is, however big they are.
 priv fn far_to_near(v: View, things: [Thing]) -> Vec<u64> {
@@ -128,7 +166,7 @@ priv fn far_to_near(v: View, things: [Thing]) -> Vec<u64> {
     for t in things {
         bulks.push(bulk_of(t))
         // Compare middles, so that a ball on a post is not hidden by it.
-        depth.push(turned(v, if t.form is .Ball { .. } { t.at } else { spot(t.at.x, t.at.y + t.size / 2.0, t.at.z) }).z)
+        depth.push(turned(v, if t.form is .Ball { .. } { t.at } else if t.form is .Shins { act, .. } { beside(t.at, wheel(act.turn), 0.0, act.seat * 0.5, t.size * 0.2) } else if fallen_middle(t) is .Some(middle) { middle } else { spot(t.at.x, t.at.y + t.size / 2.0, t.at.z) }).z)
     }
     // Only walls decide for sure. Distance then chooses among the things that are free to be drawn, or
     // two people on both sides of a house could hold each other up.
@@ -188,6 +226,17 @@ priv fn shadow_of(sun: f32, t: Thing, ground: f32, long: f32) -> Vec<Pt> {
         return wrap(marks)
     }
     let low = t.at.y - ground
+    if t.form is .Person { act, .. } {
+        if std.f32.abs(act.lie) > 0.05 {
+            let marks: Vec<Pt> = []
+            for (p, r, y) in lying_at(t, act) { for i in 0..12u32 { for h in [0.0f32, t.size * 0.2] {
+                let (a, b) = std.f32.sin_cos(i.to_f32() * 0.5235988)
+                let up = p.y - ground + y + h
+                marks.push(pt(p.x + a * r - s * up * long, p.z + b * r - c * up * long))
+            } } }
+            return wrap(marks)
+        }
+    }
     let (from, to, r0, r1) = match t.form {
         .Person { .. } => (low, low + t.size * 0.85, t.size * 0.13, t.size * 0.17)
         .Ball { .. } => (std.f32.max(low - t.size, 0.0), low + t.size * 0.4, t.size * 0.9, t.size * 0.9)
@@ -208,7 +257,7 @@ priv fn shadow_of(sun: f32, t: Thing, ground: f32, long: f32) -> Vec<Pt> {
 /// Where the sun is, as the camera sees it.
 priv fn View.light(v: View) -> (f32, f32) { wheel(v.sun - v.yaw) }
 
-priv fn person(mut f: Frame, v: View, t: Thing, who: Actor, act: Act) {
+priv fn person(mut f: Frame, v: View, t: Thing, who: Actor, act: Act, portion: Portion) {
     let .Some(s) = f.see(v, t.at) else { return }
     let seen = act
     // Someone at the edge of the picture is seen a little from the side.
@@ -217,7 +266,11 @@ priv fn person(mut f: Frame, v: View, t: Thing, who: Actor, act: Act) {
     seen.sun = v.sun - v.yaw
     seen.walked = act.walked * s.scale
     seen.jump = act.jump * s.scale
-    f.actor(who, s.x, s.y, t.size * s.scale, seen)
+    seen.seat = act.seat * s.scale
+    // How steeply the camera looks down at them.
+    let eye = eye_of(v)
+    seen.above = std.f32.atan2(eye.y - t.at.y, std.f32.hypot(eye.x - t.at.x, eye.z - t.at.z)) * 57.29578
+    draw_actor(mut f, who, s.x, s.y, t.size * s.scale, seen, portion)
 }
 
 priv fn edge(mut f: Frame, path: Path, scale: f32) { f.canvas.stroke(path, std.f32.max(scale * 0.03, 1.5), .Solid(NIGHT)) }

@@ -8,6 +8,8 @@ What each version of hemo added, changed or fixed.
 
 - Rooms, with `f.room`: walls, floors and ceilings that open up like a dollhouse, doors that swing, windows that let the sun in, and people who walk in from outside.
 - Furniture for rooms: tables, chairs, sofas, beds, cupboards, bookcases, lamps, plants, televisions and rugs.
+- Characters sit, lie down, fall and run, with `sit`, `lie` and `running` in `Act`, and look right from every side.
+- Things to hold: phones, cups, bags, boxes, books, flowers, umbrellas, balloons and sticks, with new poses for the hands.
 - The materials `.Checks` and `.Stripes`, for tiles and wallpaper.
 - Example film Dollhouse, in which a camera circles a room and then stands inside it.
 - The film-making skill can now make stickman stories: a guide from joke to script, shots and acting, and a small story with two characters as the starting point for every new film.

@@ -33,6 +33,17 @@ pub fn Hands.think() -> Hands { Hands { left: spot(0.3, 0.6, 0.42), right: spot(
 /// Looks at a watch on the left arm.
 pub fn Hands.watch() -> Hands { Hands { left: spot(0.34, 0.22, 0.55), left_bend: 0.2 } }
 
+/// The right hand holds something up in front of the chest, such as a phone, a cup or a flower.
+pub fn Hands.hold() -> Hands { Hands { right: spot(-0.05, 0.3, 0.7), right_bend: -0.6 } }
+/// The right hand is at the mouth, to drink or to bite.
+pub fn Hands.sip() -> Hands { Hands { right: spot(-0.28, -0.5, 0.74), right_bend: -0.4 } }
+/// Both hands carry something in front of the body, such as a box or an open book.
+pub fn Hands.carry() -> Hands { Hands { left: spot(0.0, 0.42, 0.68), right: spot(0.0, 0.42, 0.68), left_bend: 0.2, right_bend: 0.2 } }
+/// The right hand holds something up over the head, such as an umbrella or a balloon.
+pub fn Hands.raise() -> Hands { Hands { right: spot(0.3, 0.1, 0.62), right_bend: 0.0 } }
+/// Both hands are thrown up, as in a fall or a cheer.
+pub fn Hands.up() -> Hands { Hands { left: spot(-0.72, -0.68, 0.1), right: spot(0.72, -0.68, 0.1) } }
+
 priv fn mix_spot(a: Spot, b: Spot, t: f32) -> Spot { spot(lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.z, b.z, t)) }
 
 pub fn Hands.mix(a: Hands, b: Hands, t: f32) -> Hands {

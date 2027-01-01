@@ -119,9 +119,15 @@ f.actor(hemo.Actor { hair: .Curls, seed: 2 }, x, feet_y, height, hemo.Act {
 ```
 
 `f.actor` draws a stickman: a white ball head, a small colored body, black stick limbs. Hair: Bald (default), Tuft, Curls, Bob. Costumes: `hemo.Actor.boss()`, gentleman, chef, builder, police, doctor, king, sheriff; change parts with `hemo.Actor { seed: 2, ..hemo.Actor.chef() }`. Or set `outfit` (Plain, Suit, Uniform, Coat, Dress, Apron, Vest; colors `shirt`, `trim`), `hat` (Beanie, Cap, Top, Hard, Crown, Chef, Police, Cowboy; `hat_color`), `glasses` (Round, Shades), `beard` (Moustache, Full), `cape: .Some(color)`. Faces: calm, happy, angry, sad, shocked, smug, bored. Hands: rest,
-hips, shrug, point(height), wave(seconds), think, watch. Blend with `hemo.Face.mix(a, b, t)` and
+hips, shrug, point(height), wave(seconds), think, watch, up, and with things: hold, sip, carry, raise. Blend with `hemo.Face.mix(a, b, t)` and
 `hemo.Hands.mix(a, b, t)`. `head` turns the head on top of `turn`, and `look` moves the eyes. Call `f.say` before the scenes, so that cuts do
 not restart the voice. `turn` is in degrees: 0 faces us, 90 right, 180 away.
+
+Body: `sit: 1.0, seat: height` (0 is the ground), `lie: 1.0` on the back, `-1.0` on the face, in between is a fall;
+`running: 1.0` with `walked`. Things in `right` or `left`: `.Some(.Phone(color))`, Cup, Bag, Box, Book (both with
+`Hands.carry()`), Flower, Umbrella, Balloon (with `Hands.raise()`), Stick. In a world `seat` is in meters. On a chair: its
+place and `turn`, `seat: 0.46`. On a sofa: 0.2 in front of its middle, `seat: 0.45`. In a bed: feet 0.85 in front of its
+middle at y 0.49, `lie: 1.0`.
 
 ## A 2.5D world
 

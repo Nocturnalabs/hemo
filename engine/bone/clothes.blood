@@ -15,9 +15,10 @@ pub fn Actor.doctor() -> Actor { Actor { outfit: .Coat, shirt: hex(0xf7f8fb), tr
 pub fn Actor.king() -> Actor { Actor { outfit: .Coat, shirt: hex(0xa8233c), trim: hex(0xf6ecd6), hat: .Crown, hat_color: gold(), beard: .Full, hair_color: hex(0xb9b3ad), cape: .Some(hex(0x6d2f8f)), seed: 8 } }
 pub fn Actor.sheriff() -> Actor { Actor { outfit: .Uniform, shirt: hex(0xb98a52), trim: gold(), pants: hex(0x4a5f86), hat: .Cowboy, hat_color: hex(0x8a5632), beard: .Moustache, hair_color: hex(0x6b3f22), seed: 9 } }
 
-/// The chest of one character in one frame.
+/// The chest of one character in one frame. `hem` is how much of a skirt hangs below the hip, which is
+/// little when someone sits.
 @derive(Copy)
-priv struct Bust { rise: f32, wide: f32, way: (f32, f32) }
+priv struct Bust { rise: f32, wide: f32, way: (f32, f32, f32, f32), hem: f32 = 1.0 }
 
 /// Half the width and half the depth at `u`: 0 is the hip, 1 the shoulders, and below 0 is a skirt.
 priv fn girth(u: f32, wide: f32) -> (f32, f32) {
@@ -29,11 +30,11 @@ priv fn girth(u: f32, wide: f32) -> (f32, f32) {
 /// stay on the edge. The last number is how much it faces us.
 priv fn on_chest(b: Bust, across: f32, u: f32) -> (Pt, f32) {
     let (w, d) = girth(u, b.wide)
-    let (s, c) = b.way
+    let (s, c, _, _) = b.way
     let skew = std.f32.atan2(d * s, w * c)
     let angle = nearest(across + skew)
     let (ws, wc) = std.f32.sin_cos(std.f32.max(-1.5707964, std.f32.min(1.5707964, angle)) - skew)
-    (seen(spot(w * ws, lerp(-3.0, b.rise + 5.0, u), d * wc), b.way).0, std.f32.cos(angle))
+    (seen(spot(w * ws, lerp(-3.0, b.rise + 5.0, if u < 0.0 { u * b.hem } else { u }), d * wc), b.way).0, std.f32.cos(angle))
 }
 
 /// A piece of cloth with corners at (radians across, height).
@@ -183,9 +184,9 @@ priv fn hang(mut f: Frame, who: Actor, b: Bust, sun: (f32, f32)) {
 
 /// A cape from the shoulders to the knees. `flow` blows it back.
 priv fn cape(mut f: Frame, who: Actor, color: Color, b: Bust, flow: f32, sun: (f32, f32)) {
-    let (s, c) = b.way
+    let (s, c, _, _) = b.way
     let rounds: Vec<Round> = []
-    for (y, back, w, d) in [(b.rise + 9.0, 1.0f32, 17.0f32, 12.0f32), (b.rise * 0.45, 9.0 + flow * 0.4, 27.0, 13.0), (29.0 - flow * 0.3, 15.0 + flow, 36.0, 13.0)] {
+    for (y, back, w, d) in [(b.rise + 9.0, 1.0f32, 17.0f32, 12.0f32), (b.rise * 0.45, 9.0 + flow * 0.4, 27.0, 13.0), ((29.0 - flow * 0.3) * b.hem, 15.0 + flow, 36.0, 13.0)] {
         let (at, _) = seen(spot(0.0, y, -back), b.way)
         rounds.push(Round { x: at.x, y: at.y, rx: std.f32.hypot(w * b.wide * c, d * s), ry: 4.0 })
     }
@@ -196,7 +197,7 @@ priv fn cape(mut f: Frame, who: Actor, color: Color, b: Bust, flow: f32, sun: (f
         let x = (i.to_f32() - 1.5) / 1.5
         let fold = Path.new()
         let (top, _) = seen(spot(x * 7.0, b.rise + 24.0, -14.0), b.way)
-        let (end, _) = seen(spot(x * 22.0, 24.0, -27.0 - flow), b.way)
+        let (end, _) = seen(spot(x * 22.0, 24.0 * b.hem, -27.0 - flow), b.way)
         fold.move_to(top.x, top.y)
         fold.line_to(end.x, end.y)
         f.canvas.stroke(fold, 2.0, .Solid(who.ink.fade(0.35)))

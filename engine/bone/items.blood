@@ -1,0 +1,164 @@
+/// Bone: things that fit into a hand. They have a place in space like the hand, and turn with the body.
+namespace hemo
+
+/// Something to hold, in any color. Put it into `Act.left` or `Act.right`, and the hands where they
+/// belong: `Hands.hold`, `sip`, `carry` and `raise` are made for it.
+@derive(Copy)
+pub enum Item {
+    Phone(Color)
+    Cup(Color)
+    Bag(Color)
+    /// A box for two hands, with `Hands.carry`. Give it to one of them.
+    Box(Color)
+    /// An open book for two hands.
+    Book(Color)
+    Flower(Color)
+    Umbrella(Color)
+    Balloon(Color)
+    /// A plain stick, such as a wand, a sword or a broom handle.
+    Stick(Color)
+}
+
+/// An upright box around `at`, given by half of its sizes, whose sides we see are filled.
+priv fn cube(mut f: Frame, at: Spot, half: Spot, color: Color, way: (f32, f32, f32, f32), ink: Color) {
+    // Each side: where its middle is, and its two directions.
+    for (n, a, b, dark) in [
+        (spot(0.0, 0.0, 1.0), spot(1.0, 0.0, 0.0), spot(0.0, 1.0, 0.0), 0.0f32)
+        (spot(0.0, 0.0, -1.0), spot(1.0, 0.0, 0.0), spot(0.0, 1.0, 0.0), 0.12)
+        (spot(1.0, 0.0, 0.0), spot(0.0, 0.0, 1.0), spot(0.0, 1.0, 0.0), 0.3)
+        (spot(-1.0, 0.0, 0.0), spot(0.0, 0.0, 1.0), spot(0.0, 1.0, 0.0), 0.3)
+        (spot(0.0, -1.0, 0.0), spot(1.0, 0.0, 0.0), spot(0.0, 0.0, 1.0), -0.2)
+        (spot(0.0, 1.0, 0.0), spot(1.0, 0.0, 0.0), spot(0.0, 0.0, 1.0), 0.45)
+    ] {
+        if toward_us(n, way) <= 0.0 { continue }
+        side_of(mut f, at, half, n, a, b, if dark < 0.0 { shine(color, -dark) } else { shade(color, dark) }, way, ink)
+    }
+}
+
+/// How much a direction of the body points to us.
+priv fn toward_us(n: Spot, way: (f32, f32, f32, f32)) -> f32 { (n.z * way.1 - n.x * way.0) * way.3 - n.y * way.2 }
+
+priv fn side_of(mut f: Frame, at: Spot, half: Spot, n: Spot, a: Spot, b: Spot, color: Color, way: (f32, f32, f32, f32), ink: Color) {
+    let p = Path.new()
+    for (i, j) in [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+        let (q, _) = seen(spot(at.x + half.x * (n.x + a.x * i + b.x * j), at.y + half.y * (n.y + a.y * i + b.y * j), at.z + half.z * (n.z + a.z * i + b.z * j)), way)
+        if i < 0.0 && j < 0.0 { p.move_to(q.x, q.y) } else { p.line_to(q.x, q.y) }
+    }
+    p.close()
+    f.canvas.fill(p, .Solid(color))
+    f.canvas.stroke(p, 2.4, .Solid(ink))
+}
+
+/// A line between two places.
+priv fn rod(mut f: Frame, a: Spot, b: Spot, width: f32, color: Color, way: (f32, f32, f32, f32)) {
+    let (p, _) = seen(a, way)
+    let (q, _) = seen(b, way)
+    let line = Path.new()
+    line.move_to(p.x, p.y)
+    line.line_to(q.x, q.y)
+    f.canvas.stroke(line, width, .Solid(color))
+}
+
+/// A level ring of radius `r` as we see it.
+priv fn ring_at(at: Spot, r: f32, way: (f32, f32, f32, f32)) -> Round {
+    let (p, _) = seen(at, way)
+    Round { x: p.x, y: p.y, rx: r, ry: std.f32.max(r * std.f32.abs(way.2), 0.8) }
+}
+
+/// Something in a hand that is at `h`, below the fingers.
+priv fn held(mut f: Frame, who: Actor, item: Item, h: Spot, way: (f32, f32, f32, f32), sun: (f32, f32)) {
+    let ink = who.ink
+    match item {
+        .Phone(color) => {
+            let (at, half) = (spot(h.x, h.y - 8.0, h.z + 1.0), spot(6.5, 12.0, 1.4))
+            cube(mut f, at, half, color, way, ink)
+            // The screen looks at whoever holds it.
+            let n = spot(0.0, 0.0, -1.0)
+            if toward_us(n, way) > 0.0 { side_of(mut f, at, spot(5.0, 9.5, 1.5), n, spot(1.0, 0.0, 0.0), spot(0.0, 1.0, 0.0), hex(0xbfeaff), way, ink) }
+        }
+        .Cup(color) => {
+            let (low, high) = (ring_at(spot(h.x, h.y + 6.0, h.z + 4.0), 6.5, way), ring_at(spot(h.x, h.y - 9.0, h.z + 4.0), 8.5, way))
+            inked_thin(mut f, hull([low, high]), color, ink)
+            inked_thin(mut f, hull([high]), if way.2 > 0.0 { hex(0x6b3f2a) } else { color }, ink)
+        }
+        .Bag(color) => {
+            let at = spot(h.x, h.y + 27.0, h.z)
+            for z in [-7.0f32, 7.0] { rod(mut f, h, spot(at.x, at.y - 12.0, at.z + z), 2.6, ink, way) }
+            cube(mut f, at, spot(5.5, 13.0, 14.0), color, way, ink)
+        }
+        .Box(color) => {
+            // In front of the middle of the body, whichever hand has it.
+            let at = spot(0.0, h.y - 11.0, h.z + 3.0)
+            cube(mut f, at, spot(21.0, 15.0, 13.0), color, way, ink)
+            let n = spot(0.0, 0.0, 1.0)
+            if toward_us(n, way) > 0.0 { side_of(mut f, at, spot(4.0, 15.0, 13.0), n, spot(1.0, 0.0, 0.0), spot(0.0, 1.0, 0.0), shine(color, 0.4), way, ink) }
+        }
+        .Book(color) => {
+            for side in [-1.0f32, 1.0] {
+                let cover: [Spot] = [spot(0.0, h.y + 4.0, h.z + 6.0), spot(side * 19.0, h.y + 2.0, h.z + 1.0), spot(side * 19.0, h.y - 19.0, h.z + 7.0), spot(0.0, h.y - 17.0, h.z + 12.0)]
+                let p = Path.new()
+                let area: f32 = 0.0
+                for i in 0..4u64 {
+                    let (a, _) = seen(cover[i], way)
+                    let (b, _) = seen(cover[(i + 1) % 4], way)
+                    area += a.x * b.y - b.x * a.y
+                    if i == 0 { p.move_to(a.x, a.y) } else { p.line_to(a.x, a.y) }
+                }
+                p.close()
+                // Pages on the side of the reader, the cover on the other one.
+                inked_thin(mut f, p, if area * side > 0.0 { hex(0xfbf6ea) } else { color }, ink)
+            }
+        }
+        .Flower(color) => {
+            let top = spot(h.x, h.y - 24.0, h.z + 3.0)
+            rod(mut f, spot(h.x, h.y + 10.0, h.z), top, 2.8, hex(0x3f8a4f), way)
+            let (at, _) = seen(top, way)
+            let petals: Vec<Path> = []
+            for i in 0..6u32 { let (s, c) = std.f32.sin_cos(i.to_f32() * 1.0472); petals.push(oval(at.x + s * 6.5, at.y + c * 6.5, 4.6, 4.6)) }
+            for p in petals { f.canvas.stroke(p, 4.0, .Solid(ink)) }
+            for p in petals { f.canvas.fill(p, .Solid(color)) }
+            f.canvas.fill(oval(at.x, at.y, 4.4, 4.4), .Solid(gold()))
+        }
+        .Umbrella(_) => rod(mut f, spot(h.x, h.y + 12.0, h.z), spot(h.x * 0.6, h.y - 122.0, h.z * 0.45), 3.4, ink, way)
+        .Balloon(_) => rod(mut f, h, spot(h.x + 20.0, h.y - 92.0, h.z), 1.6, ink, way)
+        .Stick(color) => {
+            let (from, to) = (spot(h.x, h.y + 12.0, h.z - 6.0), spot(h.x, h.y - 44.0, h.z + 24.0))
+            rod(mut f, from, to, 7.0, ink, way)
+            rod(mut f, from, to, 3.4, color, way)
+        }
+    }
+}
+
+/// What is so high that it covers the head.
+priv fn held_over(mut f: Frame, who: Actor, item: Item, h: Spot, way: (f32, f32, f32, f32), sun: (f32, f32)) {
+    match item {
+        .Umbrella(color) => {
+            let (low, r) = (spot(h.x * 0.6, h.y - 92.0, h.z * 0.45), 62.0f32)
+            let rounds: Vec<Round> = []
+            for i in 0..13u32 {
+                let (s, c) = std.f32.sin_cos(i.to_f32() / 12.0 * 1.5707964)
+                rounds.push(ring_at(spot(low.x, low.y - 34.0 * s, low.z), r * c, way))
+            }
+            let (at, _) = seen(low, way)
+            inked(mut f, hull(rounds), round_paint(color, at.x, at.y - 16.0, r, sun), who.ink)
+            // Ribs from the tip to the edge, on the side that we see.
+            for i in 0..8u32 {
+                let (s, c) = std.f32.sin_cos(i.to_f32() * 0.7853982 + 0.39)
+                if toward_us(spot(s, 0.0, c), way) < 0.0 { continue }
+                let rib = Path.new()
+                for k in 0..9u32 {
+                    let (ks, kc) = std.f32.sin_cos(k.to_f32() / 8.0 * 1.5707964)
+                    let (q, _) = seen(spot(low.x + s * r * kc, low.y - 34.0 * ks, low.z + c * r * kc), way)
+                    if k == 0 { rib.move_to(q.x, q.y) } else { rib.line_to(q.x, q.y) }
+                }
+                f.canvas.stroke(rib, 2.0, .Solid(who.ink.fade(0.45)))
+            }
+        }
+        .Balloon(color) => {
+            let (at, _) = seen(spot(h.x + 20.0, h.y - 116.0, h.z), way)
+            inked(mut f, hull([Round { x: at.x, y: at.y, rx: 23.0, ry: 26.0 }, Round { x: at.x, y: at.y + 27.0, rx: 3.0, ry: 2.0 }]), round_paint(color, at.x, at.y, 25.0, sun), who.ink)
+            f.canvas.fill(oval(at.x - 9.0, at.y - 11.0, 3.6, 5.6), .Solid(hex(0xffffff).fade(0.75)))
+        }
+        _ => {}
+    }
+}

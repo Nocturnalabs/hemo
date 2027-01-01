@@ -51,6 +51,19 @@ pub struct Act {
     /// still on the ground.
     pub walked: f32 = 0.0
     pub walking: f32 = 0.0
+    /// How much of a run it is, with the same `walked`. Keep it at 0 or 1 while someone moves, because
+    /// running steps are longer.
+    pub running: f32 = 0.0
+    /// 1 sits on something `seat` high, in the same unit as `jump`. 0 as a height is the ground.
+    pub sit: f32 = 0.0
+    pub seat: f32 = 0.0
+    /// 1 lies on the back with the feet where they stood, and -1 on the face. In between, someone falls.
+    pub lie: f32 = 0.0
+    /// What is in the hands.
+    pub left: Option<Item> = .None
+    pub right: Option<Item> = .None
+    /// Degrees that we look down at someone who lies. A world sets it by itself.
+    pub above: f32 = 7.0
     /// Colors the face: 1 is fully `flush_color`.
     pub flush: f32 = 0.0
     pub flush_color: Color = Color { r: 0.86, g: 0.2, b: 0.18 }
@@ -65,6 +78,7 @@ priv const SHOULDER: f32 = -108.0
 priv const HEAD: f32 = -154.0
 priv const ARM: f32 = 52.0
 priv const STEP: f32 = 44.0
+priv const RUN: f32 = 84.0
 /// How thick arms and legs are.
 priv const STICK: f32 = 5.6
 priv const LINE: f32 = 4.2
@@ -74,11 +88,32 @@ priv const DIP: f32 = 0.12
 /// Sine and cosine of degrees.
 priv fn wheel(degrees: f32) -> (f32, f32) { std.f32.sin_cos(degrees * 0.017453293) }
 
+/// How a body is turned: the sine and cosine of its `turn`, how far down the picture one unit toward us
+/// is, and how much of its height we see. The last two change when someone lies.
+priv fn upright(turn: f32) -> (f32, f32, f32, f32) {
+    let (s, c) = wheel(turn)
+    (s, c, DIP, 1.0)
+}
+
 /// Turns a point of the body, and returns where we see it and how far toward us it is.
-priv fn seen(p: Spot, way: (f32, f32)) -> (Pt, f32) {
-    let (s, c) = way
+priv fn seen(p: Spot, way: (f32, f32, f32, f32)) -> (Pt, f32) {
+    let (s, c, tip, flat) = way
     let z = p.z * c - p.x * s
-    (pt(p.x * c + p.z * s, p.y + z * DIP), z)
+    (pt(p.x * c + p.z * s, p.y * flat + z * tip), z * flat - p.y * (tip - DIP))
+}
+
+/// How someone who lies or falls looks from here: their turn around their own length, the degrees that
+/// they are rotated in the picture, and the last two numbers of `upright`.
+priv fn fallen(turn: f32, lie: f32, above: f32) -> (f32, f32, f32, f32) {
+    let (ts, tc) = wheel(turn)
+    let (as, ac) = wheel(lie * 90.0)
+    let (es, ec) = wheel(above)
+    // Where the head and the face point: right, up and toward us.
+    let up = spot(-ts * as, ac, -tc * as)
+    let face = spot(ts * ac, as, tc * ac)
+    let front = face.y * es + face.z * ec
+    let k = clamp01(std.f32.abs(lie) * 5.0)
+    (std.f32.atan2(ts * ec, front) * 57.29578, std.f32.atan2(up.x, up.y * ec - up.z * es) * 57.29578, lerp(DIP, up.y * es + up.z * ec, k), lerp(1.0, std.f32.hypot(front, ts * ec), k))
 }
 
 /// Where one foot is after `steps` steps, from the hip: forward and up. It stays put on the ground
@@ -91,54 +126,154 @@ priv fn foot_at(steps: f32) -> Pt {
     pt(STEP * (smooth - 0.5), 15.0 * std.f32.sin(u * 3.1415927))
 }
 
+/// The same for a runner, who is in the air between two steps.
+priv fn run_at(steps: f32) -> Pt {
+    let c = steps / 2.0 - std.f32.floor(steps / 2.0)
+    let reach = RUN * 0.7
+    if c < 0.35 { return pt(reach * (0.5 - c / 0.35), 0.0) }
+    let u = (c - 0.35) / 0.65
+    // The heel goes up behind first.
+    pt(reach * (u * u * (3.0 - 2.0 * u) - 0.5), 32.0 * std.f32.sin(std.f32.pow(u, 0.7) * 3.1415927))
+}
+
+/// Which parts of a character to draw. In a world, the seat may be between the shins and the rest.
+@derive(Copy, Eq)
+priv enum Portion { All, Shins, Rest }
+
 /// Draws a character whose feet stand at (x, y) and who is `height` pixels tall.
-pub fn Frame.actor(mut f: Frame, who: Actor, x: f32, y: f32, height: f32, act: Act) {
+pub fn Frame.actor(mut f: Frame, who: Actor, x: f32, y: f32, height: f32, act: Act) { draw_actor(mut f, who, x, y, height, act, .All) }
+
+priv fn draw_actor(mut f: Frame, who: Actor, x: f32, y: f32, height: f32, given: Act, portion: Portion) {
     let seconds = f.clock / f.fps
     let size = height / TALL
-    let steps = act.walked / size / STEP
-    let walk = clamp01(act.walking)
+    let act = given
+    let run = clamp01(act.running)
+    let steps = act.walked / size / lerp(STEP, RUN, run)
+    let walk = std.f32.max(clamp01(act.walking), run)
+    let sit = clamp01(act.sit)
     let breath = std.f32.sin(seconds * 2.2 + who.seed.to_f32() * 1.7)
-    // The body is lowest when both feet touch the ground.
-    let bob = walk * (4.0 * std.f32.abs(std.f32.sin(steps * 3.1415927)) - 2.0)
+    // The body is lowest when both feet touch the ground, or in the middle of a running step.
+    let bob = lerp(walk * (4.0 * std.f32.abs(std.f32.sin(steps * 3.1415927)) - 2.0), 5.0 * std.f32.cos((steps - 0.85) * 6.2831855), run)
     let flat = act.squash
-    let way = wheel(act.turn)
+    let air = std.f32.max(act.jump, 0.0) / size
+    let lying = std.f32.abs(act.lie) > 0.001
+    let way = upright(act.turn)
+    let roll: f32 = 0.0
+    if lying {
+        ground_shadow(mut f, who, x, y, size, act, air)
+        let (turn, rotate, tip, high) = fallen(act.turn, act.lie, act.above)
+        act.turn = turn
+        roll = rotate
+        let (s, c) = wheel(turn)
+        way = (s, c, tip, high)
+    }
+    let down = std.f32.abs(std.f32.sin(act.lie * 1.5707964))
     let sun = wheel(act.sun)
-    f.group(Pose { x, y, scale: size }) { mut g =>
-        let jump = std.f32.max(act.jump, 0.0) / size
+    // Someone who lies rests on their back, which is behind the middle of the body.
+    f.group(Pose { x, y: if lying { y - (air + 18.0 * down) * size } else { y }, scale: size, rotate: roll }) { mut g =>
+        let jump = if lying { 0.0 } else { air }
         let near = 1.0 / (1.0 + jump / 60.0)
-        g.canvas.fill(oval(0.0, 1.0, 44.0 * near, 7.0 * near), .Solid(who.ink.fade(0.22)))
-        let hip = HIP * (1.0 - flat * 0.5) - bob - jump
+        if !lying && portion is .All { g.canvas.fill(oval(0.0, 1.0, 44.0 * near, 7.0 * near), .Solid(who.ink.fade(0.22))) }
+        let seat = std.f32.max(act.seat, 0.0) / size
+        let hip = lerp(HIP * (1.0 - flat * 0.5) - bob - jump, -seat - 7.0 - jump, sit)
         let rise = (SHOULDER - HIP) * (1.0 - flat * 0.45) - breath * 0.8
         let wide = 1.0 + flat * 0.3
-        let bust = Bust { rise, wide, way }
-        let flow = walk * (9.0 + 2.5 * std.f32.sin(steps * 6.2831855)) + breath
+        let bust = Bust { rise, wide, way, hem: lerp(1.0, 0.15, sit) }
+        let flow = walk * (9.0 + 2.5 * std.f32.sin(steps * 6.2831855)) + breath + run * 12.0
+        // A runner leans into the run.
+        let lean = act.lean + 12.0 * run * way.0
         // From behind, a cape covers the body. From the front, the body covers it.
         let covers = way.1 < -0.1
-        if who.cape is .Some(color) && !covers { g.group(Pose { y: hip, rotate: act.lean }) { mut b => cape(mut b, who, color, bust, flow, sun) } }
-        // The leg on the far side goes first.
+        if portion is .Shins {
+            for side in [-1.0f32, 1.0] { shin(mut g, who, seated(side, sit, seat, jump, hip, stand_leg(side, steps, walk, run, flat, hip, jump)), way) }
+            return
+        }
+        let bent = sit > 0.02
+        let shins_first = way.1 < 0.0
+        if bent && portion is .All && shins_first { for side in [-1.0f32, 1.0] { shin(mut g, who, seated(side, sit, seat, jump, hip, stand_leg(side, steps, walk, run, flat, hip, jump)), way) } }
+        if who.cape is .Some(color) && !covers { g.group(Pose { y: hip * way.3, rotate: lean }) { mut b => cape(mut b, who, color, bust, flow, sun) } }
+        // The leg on the far side goes first. Seen from the feet, legs cover the body.
         let first: f32 = if way.0 > 0.0 { 1.0 } else { -1.0 }
-        for side in [first, -first] {
-            let foot = foot_at(steps + (if side > 0.0 { 1.0 } else { 0.0 }))
-            let sole = spot(side * lerp(11.0, 7.0, walk), -3.0 - foot.y * walk - jump, foot.x * walk)
-            let top = spot(side * 9.0, hip - 2.0, 0.0)
-            let knee = spot((top.x + sole.x) / 2.0 + side * flat * 12.0, (top.y + sole.y) / 2.0, sole.z / 2.0 + 2.0 + walk * (3.0 + foot.y * 0.7) + flat * 10.0)
-            leg(mut g, who, top, knee, sole, way)
-        }
-        g.group(Pose { y: hip, rotate: act.lean }) { mut b =>
+        let feet_first = way.2 < -0.35
+        if !bent && !feet_first { for side in [first, -first] { let (top, knee, sole) = stand_leg(side, steps, walk, run, flat, hip, jump); leg(mut g, who, top, knee, sole, way) } }
+        g.group(Pose { y: hip * way.3, rotate: lean }) { mut b =>
             // From here on, y = 0 is the hip.
-            let swing = 0.55 * walk * std.f32.sin(steps * 3.1415927 + 1.5707964)
-            let left = bend_arm(-1.0, rise, wide, act.hands.left, act.hands.left_bend, -swing, walk)
-            let right = bend_arm(1.0, rise, wide, act.hands.right, act.hands.right_bend, swing, walk)
-            let far = if left.depth(way) < right.depth(way) { [left, right] } else { [right, left] }
-            // An arm is behind the body, before it, or even before the head, as when it holds the chin.
-            for a in far { if a.depth(way) < -4.0 { arm(mut b, who, a, way, sun) } }
-            torso(mut b, who, bust, sun)
-            for a in far { if a.depth(way) >= -4.0 && !a.covers(way) { arm(mut b, who, a, way, sun) } }
-            if who.cape is .Some(color) && covers { cape(mut b, who, color, bust, flow, sun) }
-            b.group(Pose { y: rise + (HEAD - SHOULDER) - breath * 0.5, rotate: act.tilt }) { mut h => head(mut h, who, act, seconds, sun) }
-            for a in far { if a.covers(way) { arm(mut b, who, a, way, sun) } }
+            let wave = std.f32.sin(steps * 3.1415927 + 1.5707964)
+            let swing = 0.55 * walk * wave * (1.0 - run)
+            let hands = if run > 0.0 { Hands.mix(act.hands, Hands { left: spot(-0.34, 0.5, 0.25 - 0.55 * wave), right: spot(0.34, 0.5, 0.25 + 0.55 * wave) }, run) } else { act.hands }
+            let left = bend_arm(-1.0, rise, wide, hands.left, hands.left_bend, -swing, walk)
+            let right = bend_arm(1.0, rise, wide, hands.right, hands.right_bend, swing, walk)
+            let arms: [(Limb, Option<Item>); 2] = if left.depth(way) < right.depth(way) { [(left, act.left), (right, act.right)] } else { [(right, act.right), (left, act.left)] }
+            arms_and_body(mut b, who, act, bust, arms, Posture { hip, lean, flow, covers, bent, sit, seat, jump, down, feet_first }, breath, seconds, sun)
         }
+        if !bent && feet_first { for side in [first, -first] { let (top, knee, sole) = stand_leg(side, steps, walk, run, flat, hip, jump); leg(mut g, who, top, knee, sole, way) } }
+        if bent && portion is .All && !shins_first { for side in [-1.0f32, 1.0] { shin(mut g, who, seated(side, sit, seat, jump, hip, stand_leg(side, steps, walk, run, flat, hip, jump)), way) } }
     }
+}
+
+/// Numbers about the body that its upper half needs.
+@derive(Copy)
+priv struct Posture { hip: f32, lean: f32, flow: f32, covers: bool, bent: bool, sit: f32, seat: f32, jump: f32, down: f32, feet_first: bool }
+
+/// Everything above the hip, and the thighs of someone who sits. `arms` go from far to near.
+priv fn arms_and_body(mut b: Frame, who: Actor, act: Act, bust: Bust, arms: [(Limb, Option<Item>)], p: Posture, breath: f32, seconds: f32, sun: (f32, f32)) {
+    let Bust { rise, wide, way, .. } = bust
+    // Away from the ground that someone lies on.
+    let up = 25.0 * p.down * (if act.lie < 0.0 { -1.0 } else { 1.0 })
+    let (neck, _) = seen(spot(0.0, rise + (HEAD - SHOULDER) - breath * 0.5, up), way)
+    let head_at = Pose { x: if p.down > 0.0 { neck.x } else { 0.0 }, y: if p.down > 0.0 { neck.y } else { rise + (HEAD - SHOULDER) - breath * 0.5 }, rotate: act.tilt }
+    if p.feet_first { b.group(head_at) { mut h => head(mut h, who, act, seconds, sun) } }
+    let thighs = p.bent && way.1 > -0.25
+    if p.bent && !thighs { for side in [-1.0f32, 1.0] { thigh(mut b, who, side, p, way) } }
+    // An arm is behind the body, before it, or even before the head, as when it holds the chin.
+    for (a, item) in arms { if a.depth(way) < -4.0 { arm(mut b, who, a, item, way, sun) } }
+    torso(mut b, who, bust, sun)
+    if thighs { for side in [-1.0f32, 1.0] { thigh(mut b, who, side, p, way) } }
+    for (a, item) in arms { if a.depth(way) >= -4.0 && !a.covers(way) { arm(mut b, who, a, item, way, sun) } }
+    if who.cape is .Some(color) && p.covers { cape(mut b, who, color, bust, p.flow, sun) }
+    if !p.feet_first { b.group(head_at) { mut h => head(mut h, who, act, seconds, sun) } }
+    for (a, item) in arms { if a.covers(way) { arm(mut b, who, a, item, way, sun) } }
+    for (a, item) in arms { if item is .Some(thing) { held_over(mut b, who, thing, a.to, way, sun) } }
+}
+
+/// The hip, knee and foot of someone who stands, walks or runs.
+priv fn stand_leg(side: f32, steps: f32, walk: f32, run: f32, flat: f32, hip: f32, jump: f32) -> (Spot, Spot, Spot) {
+    let phase = steps + (if side > 0.0 { 1.0 } else { 0.0 })
+    let foot = foot_at(phase)
+    if run > 0.0 { let fast = run_at(phase); foot = pt(lerp(foot.x, fast.x, run), lerp(foot.y, fast.y, run)) }
+    let sole = spot(side * lerp(11.0, 7.0, walk), -3.0 - foot.y * walk - jump, foot.x * walk)
+    let top = spot(side * 9.0, hip - 2.0, 0.0)
+    (top, spot((top.x + sole.x) / 2.0 + side * flat * 12.0, (top.y + sole.y) / 2.0, sole.z / 2.0 + 2.0 + walk * (3.0 + foot.y * 0.7) + flat * 10.0), sole)
+}
+
+/// The knee and the foot on the way down to a seat. On a low one the legs reach forward.
+priv fn seated(side: f32, sit: f32, seat: f32, jump: f32, hip: f32, from: (Spot, Spot, Spot)) -> (Spot, Spot) {
+    let (_, knee, sole) = from
+    let low = clamp01(1.0 - seat / 40.0)
+    let drop = std.f32.min(seat, 56.0)
+    (mix_spot(knee, spot(side * 10.0, -seat - 6.0 - 17.0 * low - jump, 37.0 - 8.0 * low), sit), mix_spot(sole, spot(side * 10.0, drop - seat - 3.0 - jump, lerp(39.0, 56.0, low)), sit))
+}
+
+priv fn thigh(mut f: Frame, who: Actor, side: f32, p: Posture, way: (f32, f32, f32, f32)) {
+    let (knee, _) = seated(side, p.sit, p.seat, p.jump, p.hip, stand_leg(side, 0.0, 0.0, 0.0, 0.0, p.hip, p.jump))
+    let from = spot(side * 9.0, -1.0, 3.0)
+    let to = spot(knee.x, knee.y - p.hip, knee.z)
+    limb(mut f, seen(from, way).0, seen(mix_spot(from, to, 0.5), way).0, seen(to, way).0, who.ink)
+}
+
+priv fn shin(mut f: Frame, who: Actor, at: (Spot, Spot), way: (f32, f32, f32, f32)) {
+    let (knee, sole) = at
+    leg(mut f, who, knee, mix_spot(knee, sole, 0.5), sole, way)
+}
+
+/// The shadow right under someone who falls or lies.
+priv fn ground_shadow(mut f: Frame, who: Actor, x: f32, y: f32, size: f32, act: Act, air: f32) {
+    let (ts, tc) = wheel(act.turn)
+    let (es, _) = wheel(act.above)
+    let long = 160.0 * std.f32.sin(act.lie * 1.5707964) * size
+    let near = size / (1.0 + air / 60.0)
+    let flat = std.f32.max(std.f32.abs(es), 0.12)
+    f.canvas.fill(hull([Round { x, y, rx: 30.0 * near, ry: 30.0 * near * flat }, Round { x: x - ts * long, y: y - tc * long * es, rx: 40.0 * near, ry: 40.0 * near * flat }]), .Solid(who.ink.fade(0.22)))
 }
 
 priv fn oval(x: f32, y: f32, rx: f32, ry: f32) -> Path { hull([Round { x, y, rx, ry }]) }
@@ -204,7 +339,7 @@ priv fn bow(a: Pt, b: Pt, c: Pt, by: Pt) -> Path {
     p
 }
 
-priv fn leg(mut f: Frame, who: Actor, hip: Spot, knee: Spot, foot: Spot, way: (f32, f32)) {
+priv fn leg(mut f: Frame, who: Actor, hip: Spot, knee: Spot, foot: Spot, way: (f32, f32, f32, f32)) {
     limb(mut f, seen(hip, way).0, seen(knee, way).0, seen(spot(foot.x, foot.y - 1.0, foot.z), way).0, who.ink)
     // A small foot that shows which way they go.
     let rounds: Vec<Round> = []
@@ -220,10 +355,10 @@ priv fn leg(mut f: Frame, who: Actor, hip: Spot, knee: Spot, foot: Spot, way: (f
 priv struct Limb { from: Spot, by: Spot, to: Spot }
 
 /// Roughly how far toward us an arm is, compared to the middle of the body.
-priv fn Limb.depth(a: Limb, way: (f32, f32)) -> f32 { (seen(a.from, way).1 + 2.0 * seen(a.to, way).1 + seen(a.by, way).1) / 4.0 }
+priv fn Limb.depth(a: Limb, way: (f32, f32, f32, f32)) -> f32 { (seen(a.from, way).1 + 2.0 * seen(a.to, way).1 + seen(a.by, way).1) / 4.0 }
 
 /// Whether the hand is in front of the face.
-priv fn Limb.covers(a: Limb, way: (f32, f32)) -> bool { a.to.y < a.from.y && a.depth(way) > 6.0 }
+priv fn Limb.covers(a: Limb, way: (f32, f32, f32, f32)) -> bool { a.to.y < a.from.y && a.depth(way) > 6.0 }
 
 priv fn bend_arm(side: f32, rise: f32, wide: f32, hand: Spot, bend: f32, swing: f32, walk: f32) -> Limb {
     let from = spot(side * 15.5 * wide, rise + 13.0, 0.0)
@@ -247,9 +382,10 @@ priv fn bend_arm(side: f32, rise: f32, wide: f32, hand: Spot, bend: f32, swing: 
     }
 }
 
-priv fn arm(mut f: Frame, who: Actor, a: Limb, way: (f32, f32), sun: (f32, f32)) {
+priv fn arm(mut f: Frame, who: Actor, a: Limb, item: Option<Item>, way: (f32, f32, f32, f32), sun: (f32, f32)) {
     let (end, _) = seen(a.to, way)
     limb(mut f, seen(a.from, way).0, seen(a.by, way).0, end, who.ink)
+    if item is .Some(thing) { held(mut f, who, thing, a.to, way, sun) }
     f.canvas.fill(oval(end.x, end.y, 5.4, 5.4), .Solid(who.ink))
     f.canvas.fill(oval(end.x + sun.0 * 1.6, end.y - 1.9, 1.5, 1.2), .Solid(shine(who.ink, 0.45)))
 }
@@ -257,28 +393,36 @@ priv fn arm(mut f: Frame, who: Actor, a: Limb, way: (f32, f32), sun: (f32, f32))
 /// Half the width and half the depth of the chest at `u`, from 0 at the hip to 1 at the shoulders.
 priv fn chest(u: f32, wide: f32) -> (f32, f32) { (lerp(23.0, 14.0, u * u) * wide, lerp(18.0, 11.0, u * u) * wide) }
 
+/// Half the height of a level slice of the body in the picture, which is round when we look along it.
+priv fn deep(ry: f32, w: f32, d: f32, way: (f32, f32, f32, f32)) -> f32 {
+    if way.2 == DIP { return ry }
+    std.f32.hypot(ry * way.3, std.f32.hypot(w * way.0, d * way.1) * way.2)
+}
+
 priv fn torso(mut f: Frame, who: Actor, b: Bust, sun: (f32, f32)) {
-    let Bust { rise, wide, way } = b
+    let Bust { rise, wide, way, hem } = b
     let skirt = who.outfit is .Coat || who.outfit is .Dress
     let rounds: Vec<Round> = []
     for i in 0..5u32 {
         let u = i.to_f32() / 4.0
         let (w, d) = chest(u, wide)
-        rounds.push(Round { x: 0.0, y: lerp(1.0, rise + 5.0, u), rx: std.f32.hypot(w * way.1, d * way.0), ry: lerp(6.0, 7.0, u) })
+        rounds.push(Round { x: 0.0, y: lerp(1.0, rise + 5.0, u) * way.3, rx: std.f32.hypot(w * way.1, d * way.0), ry: deep(lerp(6.0, 7.0, u), w, d, way) })
     }
     if skirt {
         let (w, d) = girth(-0.54, wide)
-        rounds.push(Round { x: 0.0, y: 24.0, rx: std.f32.hypot(w * way.1, d * way.0), ry: 4.0 })
+        rounds.push(Round { x: 0.0, y: 24.0 * hem * way.3, rx: std.f32.hypot(w * way.1, d * way.0), ry: deep(4.0, w, d, way) })
     }
     let body = hull(rounds)
     f.canvas.fill(body, round_paint(who.shirt, 0.0, rise * 0.55, 30.0 * wide, sun))
     // Trousers are a band around the bottom, whose edge bends with the belly.
     let (w, d) = chest(0.12, wide)
     let r = std.f32.hypot(w * way.1, d * way.0)
+    let sag = if way.2 == DIP { 3.0 } else { std.f32.hypot(w * way.0, d * way.1) * way.2 }
+    let edge_at = -5.0 * way.3
     let belt = Path.new()
     for i in 0..21u32 {
         let (s, c) = std.f32.sin_cos((i.to_f32() / 20.0 - 0.5) * 3.1415927)
-        if i == 0 { belt.move_to(r * s, c * 3.0 - 5.0) } else { belt.line_to(r * s, c * 3.0 - 5.0) }
+        if i == 0 { belt.move_to(r * s, c * sag + edge_at) } else { belt.line_to(r * s, c * sag + edge_at) }
     }
     let base = rounds[0]
     for i in 0..21u32 {

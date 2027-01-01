@@ -185,3 +185,39 @@ test "a door hangs at its hinge" {
         assert ahead_of(p, shut.at) < 0.05 && std.f32.abs(ahead_of(p, open.at) - 0.475) < 0.05
     }
 }
+
+test "someone sits on a chair and lies on a bed from every side" {
+    let red = hex(0xff0000)
+    let sitter = Act { turn: 0.0, sit: 1.0, seat: 0.46 }
+    let sleeper = Act { turn: 0.0, lie: 1.0 }
+    let seat = chair(spot(0.0, 0.0, 0.0), 0.0, red)
+    let chairs = seat.len()
+    seat.push(Thing.person(spot(0.0, 0.0, 0.0), 1.7, Actor {}, sitter))
+    let base = bed(spot(0.0, 0.0, 0.0), 1.1, 0.0, red)
+    let parts = base.len()
+    base.push(Thing.person(spot(0.0, 0.49, 0.85), 1.7, Actor {}, sleeper))
+    for i in 0..8u32 {
+        let v = View { at: spot(0.0, 0.8, 0.0), yaw: i.to_f32() * 45.0 + 10.0, pitch: 20.0 }
+        // Whatever is wholly under them is drawn before them.
+        for (things, last, high) in [(seat.clone(), chairs, 0.47f32), (base.clone(), parts, 0.495)] {
+            let order = far_to_near(v, things)
+            for k in 0..last {
+                let top: f32 = 0.0
+                for c in bulk_of(things[k]).corners { top = std.f32.max(top, c.y) }
+                if top <= high { assert turn_of(order.clone(), k) < turn_of(order.clone(), last) }
+            }
+        }
+    }
+    // The board at the foot of the bed covers the feet, but only for who looks from there.
+    for (yaw, covers) in [(0.0f32, true), (180.0, false)] {
+        let order = far_to_near(View { at: spot(0.0, 0.8, 0.0), yaw, pitch: 20.0 }, base)
+        assert (turn_of(order.clone(), 2) > turn_of(order.clone(), parts)) == covers
+    }
+}
+
+test "the shadow of someone who lies is as long as they are" {
+    let who = Thing.person(spot(0.0, 0.0, 0.0), 1.7, Actor {}, Act { turn: 90.0, lie: 1.0 })
+    let left: f32 = 0.0
+    for p in shadow_of(0.0, who, 0.0, 0.0) { left = std.f32.min(left, p.x) }
+    assert left < -1.3 && left > -1.8
+}

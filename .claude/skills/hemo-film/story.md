@@ -76,7 +76,8 @@ One row per shot, before any code: from, to, who is in it, what happens, which f
 - Walk with `walked` in meters and `walking: 1.0`, facing the way they go, and bring `walking` back to 0.
 - Nobody freezes. Whoever has nothing to do still looks at whoever speaks.
 
-They cannot hold things, sit or lie down. Write around that, or put the object beside them.
+- They can sit, lie, fall, run and hold things (see `api.md`). Sit down over about 0.5 seconds, and let a fall speed up. An
+  object that matters to the joke is in a hand where the camera sees it.
 
 ## 6. Look
 

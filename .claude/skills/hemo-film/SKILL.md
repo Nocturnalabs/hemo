@@ -61,8 +61,7 @@ Folder names use `-`; the package is the same name with `_`.
 
 ## What hemo cannot do yet
 
-No speech: voices are recordings from the user, or mumbles. Characters cannot hold things, sit or lie
-down. No HDR video, no HEIC photos, no 3D models, no blur filter, no emoji, TrueType fonts only. Draw objects from paths, or use picture and video files the user gives you. Extending the engine is a separate job; ask first.
+No speech: voices are recordings from the user, or mumbles. No HDR video, no HEIC photos, no 3D models, no blur filter, no emoji, TrueType fonts only. Draw objects from paths, or use picture and video files the user gives you. Extending the engine is a separate job; ask first.
 
 ## Exporting with more
 

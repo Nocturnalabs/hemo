@@ -15,6 +15,7 @@
 | no counterpart | `f.shape()`, which is `.Wide`, `.Square` or `.Tall`, for `--ratio` |
 | no counterpart | `f.stage(w, h) { mut s => ... }`, a fixed layout that fits into any ratio |
 | no counterpart | `f.actor(hemo.Actor {}, x, y, height, hemo.Act {})`, a character |
+| no counterpart | `hemo.Act { sit, seat, lie, running, right: .Some(.Cup(color)) }`, what a character does with body and hands |
 | `<ThreeCanvas>`, in part | `f.world(hemo.View { yaw }, things)`, people and simple shapes that a camera can circle |
 | no counterpart | `f.room(view, hemo.Room {}, fixtures, things)`, a room with doors, windows and furniture |
 | no counterpart | `f.say(file, hemo.Cut {})`, which plays a voice listed in `voices` and returns the mouth for it |

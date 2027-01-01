@@ -99,7 +99,7 @@ test "parts of a turned body go where they should" {
     let nose = spot(0.0, 0.0, 10.0)
     // Facing us, right, away and left.
     for (turn, x, z) in [(0.0f32, 0.0f32, 10.0f32), (90.0, 10.0, 0.0), (180.0, 0.0, -10.0), (270.0, -10.0, 0.0), (-90.0, -10.0, 0.0)] {
-        let (at, depth) = seen(nose, wheel(turn))
+        let (at, depth) = seen(nose, upright(turn))
         assert std.f32.abs(at.x - x) < 0.01 && std.f32.abs(depth - z) < 0.01
     }
     // The face is out of sight from behind, and points that turn away stay on the edge.
@@ -114,5 +114,68 @@ test "an arm never gets longer, wherever the hand goes" {
         let upper = spot(a.by.x - a.from.x, a.by.y - a.from.y, a.by.z - a.from.z)
         let lower = spot(a.to.x - a.by.x, a.to.y - a.by.y, a.to.z - a.by.z)
         for part in [upper, lower] { assert std.f32.abs(std.f32.sqrt(part.x * part.x + part.y * part.y + part.z * part.z) - ARM / 2.0) < 0.6 }
+    }
+}
+
+test "whoever lies down gets long and low, and looks up" {
+    // Someone who stands looks the same through both ways of turning.
+    for turn in [0.0f32, 50.0, 140.0, -90.0] {
+        let (same, rotate, _, high) = fallen(turn, 0.0, 0.0)
+        assert std.f32.abs(nearest((same - turn) / 57.29578)) < 0.001 && std.f32.abs(rotate) < 0.01 && std.f32.abs(high - 1.0) < 0.001
+    }
+    // On the back with the face to the right, the head is at the left. On the face, it is at the right.
+    assert std.f32.abs(fallen(90.0, 1.0, 0.0).1 + 90.0) < 0.1
+    assert std.f32.abs(fallen(90.0, -1.0, 0.0).1 - 90.0) < 0.1
+    // From straight above we see the whole face of someone on their back.
+    assert std.f32.abs(fallen(0.0, 1.0, 90.0).0) < 0.1 && fallen(0.0, 1.0, 90.0).3 > 0.99
+}
+
+test "whoever sits has their knees at the seat and their feet on the ground" {
+    for seat in [0.0f32, 30.0, 54.0] {
+        let (knee, sole) = seated(1.0, 1.0, seat, 0.0, -seat - 7.0, stand_leg(1.0, 0.0, 0.0, 0.0, 0.0, HIP, 0.0))
+        assert std.f32.abs(sole.y + 3.0) < 0.01 && knee.z > 20.0 && knee.y < -seat && sole.z > knee.z
+    }
+    // On a high stool the feet hang in the air.
+    assert seated(1.0, 1.0, 90.0, 0.0, -97.0, stand_leg(1.0, 0.0, 0.0, 0.0, 0.0, HIP, 0.0)).1.y < -30.0
+}
+
+test "a running foot holds still on the ground, and both are in the air in between" {
+    for c in [0.0f32, 0.2, 0.5] {
+        assert std.f32.abs(run_at(c).x + c * RUN - run_at(0.0).x) < 0.01 && run_at(c).y == 0.0
+    }
+    // Feet are one step apart.
+    assert run_at(0.85).y > 0.0 && run_at(1.85).y > 0.0
+    assert std.f32.abs(run_at(1.9999).x - run_at(0.0).x) < 0.1
+}
+
+/// Someone with something green in their hand.
+@derive(Copy)
+priv struct Carrier { item: Item, hands: Hands, turn: f32 }
+
+impl Film for Carrier {
+    fn reel(film: Carrier) -> Reel { Reel { w: 240, h: 360, frames: 1 } }
+    fn draw(film: Carrier, mut f: Frame) {
+        f.canvas.clear(hex(0xffffff))
+        f.actor(Actor {}, 120.0, 340.0, 200.0, Act { turn: film.turn, hands: film.hands, right: .Some(film.item) })
+    }
+}
+
+priv fn green_in(film: Carrier, voice: Voice, album: Shared<Album>) -> u32 needs { std.sys.Fs } fails { RenderError } {
+    let px = render_frame(film, film.reel(), voice, album, 0, 1)?
+    let count = 0u32
+    for i in 0..px.len() / 4 { if px[i * 4 + 1] > 90 && px[i * 4] < 90 && px[i * 4 + 2] < 90 { count += 1 } }
+    count
+}
+
+test "things are in the hand, and the body hides them from behind" {
+    provide { std.sys.Host } {
+        let voice = Voice.load()?
+        let album = Shared.new(Album.new())
+        defer Shared.release(move album)
+        let green = hex(0x10d020)
+        let all: [Item] = [.Phone(green), .Cup(green), .Bag(green), .Box(green), .Book(green), .Flower(green), .Umbrella(green), .Balloon(green), .Stick(green)]
+        for item in all { assert green_in(Carrier { item, hands: Hands.hold(), turn: 70.0 }, voice, album)? > 20 }
+        let front = green_in(Carrier { item: .Box(green), hands: Hands.carry(), turn: 0.0 }, voice, album)?
+        assert front > 300 && green_in(Carrier { item: .Box(green), hands: Hands.carry(), turn: 180.0 }, voice, album)? < front / 4
     }
 }
