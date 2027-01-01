@@ -51,7 +51,11 @@ pub fn route_of(request: str) -> Route {
 pub fn is_local(request: str, port: u16) -> bool {
     for line in request.lines() {
         let low = std.text.ascii_lower_str(line.trim())
-        if low.starts_with("host:") { return low == "host: 127.0.0.1:$port" || low == "host: localhost:$port" }
+        if low.starts_with("host:") {
+            // Browsers leave out the usual port.
+            let name = if port == 80 { low.strip_suffix(":80") ?? low } else { low.strip_suffix(":$port") ?? "" }
+            return name == "host: 127.0.0.1" || name == "host: localhost"
+        }
     }
     false
 }

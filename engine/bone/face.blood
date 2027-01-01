@@ -39,7 +39,7 @@ pub fn Face.mix(a: Face, b: Face, t: f32) -> Face {
     }
 }
 
-/// The shape a voice gives the mouth. `Frame.mouth` reads it from a recording.
+/// The shape a voice gives the mouth. `Frame.say` reads it from a recording.
 @derive(Copy)
 pub struct Mouth {
     /// 0 is closed, 1 is wide open.
@@ -50,6 +50,7 @@ pub struct Mouth {
 
 /// How open the eyes are at `seconds`: 1, except in a short blink every few seconds. Characters with
 /// different seeds blink at different times.
+@overflow(wrap)
 pub fn blink(seconds: f32, seed: u32) -> f32 {
     let beat: f32 = 2.9
     let n = std.f32.floor(std.f32.max(seconds, 0.0) / beat)

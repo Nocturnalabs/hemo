@@ -348,3 +348,29 @@ test "a draft has half the size and the same moments and sound" {
         assert make(film, o, "out/.clips/draft.png") == 1
     }
 }
+
+/// Plays a sound that skips less than a ten-thousandth of a second.
+@derive(Copy)
+priv struct SliverFilm {}
+
+impl Film for SliverFilm {
+    fn reel(film: SliverFilm) -> Reel { Reel { w: 64, h: 64, fps: 30, frames: 30 } }
+    fn sounds(film: SliverFilm) -> Vec<str> { ["out/.clips/sliver.wav"] }
+    fn draw(film: SliverFilm, mut f: Frame) { f.sound("out/.clips/sliver.wav", Cut { from: 0.00008 }) }
+}
+
+test "a sound may skip a tiny moment" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        std.sys.Fs.make_dir_all("out/.clips")?
+        let made = run_tool(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "aevalsrc='0.5*sin(6000*t)':s=48000:d=1", "out/.clips/sliver.wav"])?
+        assert made.status is .Code(0)
+        let voice = Voice.load()?
+        let film = SliverFilm {}
+        let files = Album.new()
+        files.load_sounds(film.sounds())?
+        let album = Shared.new(move files)
+        defer Shared.release(move album)
+        let mixed = mix_sound(album, film.reel(), prepare_clips(film, film.reel(), voice, album, 0, 30)?, "", "out/.clips/sliver-mix.wav")?
+        assert loud_span(mixed)?.1 > 0.9
+    }
+}

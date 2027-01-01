@@ -143,6 +143,16 @@ priv fn tempo(speed: f32) -> str {
     if left == 1.0 { out } else { "$out,adelay=1024S:all=1,atempo=$left" }
 }
 
+/// Seconds as FFmpeg reads them, which does not know numbers such as `2.08e-5`.
+priv fn plain_seconds(x: f64) -> str {
+    let text = "$x"
+    if !text.contains("e") { return text }
+    // FFmpeg counts in millionths of a second.
+    let digits = "${std.f64.floor(std.f64.max(x, 0.0) * 1000000.0).to_u64() % 1000000}"
+    while digits.len() < 6 { digits = "0$digits" }
+    "${std.f64.floor(std.f64.max(x, 0.0)).to_u64()}.$digits"
+}
+
 /// The FFmpeg sound filter that drops what comes before film frame `from`.
 priv fn from_frame(from: u64, r: Reel) -> str {
     if from == 0 { "anull" } else { "atrim=start=${from.to_f64() / r.fps.to_f64()},asetpts=PTS-STARTPTS" }
@@ -173,7 +183,7 @@ pub fn mix_sound(album: Shared<Album>, r: Reel, frames: Vec<Vec<Heard>>, audio: 
             high = whole
         }
         if low >= high { continue }
-        let begin = low.to_f64() * speed / RATE.to_f64()
+        let begin = plain_seconds(low.to_f64() * speed / RATE.to_f64())
         let len = (high - low).to_f64() * speed / RATE.to_f64()
         let args: Vec<str> = ["ffmpeg", "-hide_banner", "-loglevel", "error"]
         if !alone { args.append_move(["-ss", "$begin", "-t", "${len + 0.1}"]) }

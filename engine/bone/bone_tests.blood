@@ -179,3 +179,10 @@ test "things are in the hand, and the body hides them from behind" {
         assert front > 300 && green_in(Carrier { item: .Box(green), hands: Hands.carry(), turn: 180.0 }, voice, album)? < front / 4
     }
 }
+
+test "any number will do as a seed" {
+    for seed in [0u32, 4_400_000, 4_294_967_295] { for i in 0..40u32 {
+        let open = blink(i.to_f32() * 0.5, seed)
+        assert open >= 0.0 && open <= 1.0
+    } }
+}

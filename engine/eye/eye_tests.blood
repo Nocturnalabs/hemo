@@ -17,4 +17,7 @@ test "only this computer's names are accepted as host" {
     assert is_local("GET / HTTP/1.1\r\nhost: localhost:4477\r\n\r\n", 4477)
     assert !is_local("GET / HTTP/1.1\r\nHost: evil.example:4477\r\n\r\n", 4477)
     assert !is_local("GET / HTTP/1.1\r\n\r\n", 4477)
+    // Browsers leave out port 80, and only that one.
+    assert is_local("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", 80) && is_local("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n", 80)
+    assert !is_local("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", 4477) && !is_local("GET / HTTP/1.1\r\nHost: evil.example\r\n\r\n", 80)
 }

@@ -93,7 +93,7 @@ pub fn bookcase(at: Spot, w: f32, h: f32, turn: f32, color: Color) -> Vec<Thing>
         all.push(bit(at, turn, 0.0, y, 0.015, w - t * 2.0, 0.04, d - 0.03, color))
         // Books stand in small groups of the same height.
         let x = -w / 2.0 + t + 0.02
-        for k in 0..40u32 {
+        for k in 0..(std.f32.max(w, 0.0) / 0.07).to_u32() + 1 {
             let seed = j * 50 + k
             let wide = 0.07 + 0.1 * random(seed + 300)
             if x + wide > w / 2.0 - t - 0.02 { break }

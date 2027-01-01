@@ -132,7 +132,7 @@ priv fn make_one<F: Film + std.Shareable>(film: F, r: Reel, o: Options, out: str
         std.sys.IoError { path, .. } => complain("cannot open or run '$path'")
         text.font.Error { .. } => complain("a font could not be read; set HEMO_FONT and HEMO_FONT_BOLD to TrueType files")
         BadPart { why } => complain(why)
-        RenderError.BadReel => complain("the reel needs even sides, at least one frame, and 1 to 240 fps")
+        RenderError.BadReel => complain("the reel needs even sides up to 7680 by 4320, at least one frame, and 1 to 240 fps")
         RenderError.NoSuchFrame { last } => complain("the last frame is $last")
         RenderError.Ffmpeg { log } => complain("FFmpeg failed: $log")
         RenderError.BadPicture { name } => complain("cannot read the picture '$name'; use PNG, JPEG, WebP, BMP or GIF, up to 64 megapixels")

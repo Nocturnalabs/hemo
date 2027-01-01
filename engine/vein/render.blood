@@ -4,7 +4,7 @@ namespace hemo
 /// What can stop a render.
 @derive(Eq, Show)
 pub enum RenderError {
-    /// The reel has a zero or odd size, no frames, or an unusable frame rate.
+    /// The reel has a zero, odd or too large size, no frames, or an unusable frame rate.
     BadReel
     /// The requested still is past the last frame.
     NoSuchFrame { last: u64 }

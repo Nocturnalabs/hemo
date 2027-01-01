@@ -54,34 +54,34 @@ Statuses: DUGAAN (suspected), TERBUKA (open), DIPERBAIKI (fixed), TERTAHAN (bloc
 - Ditemukan / Diperbaiki di versi: 0.6.0 / 0.6.1
 
 ### BUG-006: A clip that starts a few hundred-thousandths of a second in stops the export
-- Status: TERBUKA
+- Status: DIPERBAIKI
 - Keparahan: P3
 - Lokasi: `engine/voice/sound.blood:170`
 - Pemicu: A sound or clip whose first needed sample is above 0 but below 0.0001 s.
 - Aktual / Diharapkan: The time is written as `2.08e-5`, which FFmpeg refuses / The export continues.
-- Akar masalah: Small numbers print in scientific notation. Shown with FFmpeg and the number's text separately, not yet with a whole film.
-- Perbaikan dan bukti uji: -
-- Ditemukan / Diperbaiki di versi: 0.6.0 / -
+- Akar masalah: Small numbers print in scientific notation.
+- Perbaikan dan bukti uji: `plain_seconds` writes such times with all their digits. Test "a sound may skip a tiny moment" fails on 0.8.0 with a whole film.
+- Ditemukan / Diperbaiki di versi: 0.6.0 / 0.8.1
 
 ### BUG-007: The studio refuses every request on port 80
-- Status: TERBUKA
+- Status: DIPERBAIKI
 - Keparahan: P3
 - Lokasi: `engine/eye/studio.blood:54`
 - Pemicu: `--studio --port 80`
 - Aktual / Diharapkan: "forbidden", because clients leave `:80` out of the host / The studio opens.
 - Akar masalah: `is_local` always expects a port.
-- Perbaikan dan bukti uji: -
-- Ditemukan / Diperbaiki di versi: 0.6.0 / -
+- Perbaikan dan bukti uji: `is_local` also takes the bare name on port 80, and only there. Test "only this computer's names are accepted as host" fails on 0.8.0. Also tried with a running studio: both local names answer, another host name is refused.
+- Ditemukan / Diperbaiki di versi: 0.6.0 / 0.8.1
 
 ### BUG-008: A film that is too large gets a misleading message
-- Status: TERBUKA
+- Status: DIPERBAIKI
 - Keparahan: P3
 - Lokasi: `engine/vein/cli.blood` (the message for `BadReel`)
 - Pemicu: `--ratio 10:1` for a 1920x1080 film, or any film over 7680 by 4320.
 - Aktual / Diharapkan: "the reel needs even sides, at least one frame, and 1 to 240 fps" / A message that names the size limit.
 - Akar masalah: `Reel.check` also limits the size, but the message does not say so.
-- Perbaikan dan bukti uji: -
-- Ditemukan / Diperbaiki di versi: 0.6.0 / -
+- Perbaikan dan bukti uji: The message now says "even sides up to 7680 by 4320". Tried by hand with `--ratio 10:1`; there is no automatic test for messages.
+- Ditemukan / Diperbaiki di versi: 0.6.0 / 0.8.1
 
 ### BUG-009: The Docker image could not render a film
 - Status: DIPERBAIKI
@@ -92,3 +92,53 @@ Statuses: DUGAAN (suspected), TERBUKA (open), DIPERBAIKI (fixed), TERTAHAN (bloc
 - Akar masalah: The image came with a compile cache. Blood moves that folder, which fails for a folder that belongs to the image. 0.6.1 was released with the same Dockerfile 12 minutes earlier but fails the same way locally, so GitHub's Docker probably changed; that part is not confirmed.
 - Perbaikan dan bukti uji: The image no longer compiles ahead. A build took 8 s without the cache and 11 s with a working copy of it, so nothing is lost. Repeated the release steps in Docker 29.10.1. The check on every push does not cover this yet.
 - Ditemukan / Diperbaiki di versi: 0.6.1 / 0.7.0
+
+### BUG-010: A large `seed` stopped the export
+- Status: DIPERBAIKI
+- Keparahan: P2
+- Lokasi: `engine/bone/face.blood` (`blink`)
+- Pemicu: An `Actor` with a `seed` above about 4.39 million, such as one made from a name or a date.
+- Aktual / Diharapkan: The program ends with `integer_overflow` / Any seed works.
+- Akar masalah: `seed * 977` was too big for its type. `random` wraps around on purpose, but `blink` did not.
+- Perbaikan dan bukti uji: `blink` wraps around too. Smaller seeds blink as before. Test "any number will do as a seed" fails on 0.8.0.
+- Ditemukan / Diperbaiki di versi: 0.8.0 / 0.8.1
+
+### BUG-011: A wide bookcase was empty on the right
+- Status: DIPERBAIKI
+- Keparahan: P3
+- Lokasi: `engine/lung/furniture.blood` (`bookcase`)
+- Pemicu: A bookcase more than about 5 wide. In one 8 wide, the books ended 1.05 to the right of the middle instead of near 4.
+- Aktual / Diharapkan: Bare shelves / Books up to the end.
+- Akar masalah: A shelf held at most 40 books.
+- Perbaikan dan bukti uji: The number follows from the width. Narrower ones look as before. Test "books fill a shelf of any width" fails on 0.8.0.
+- Ditemukan / Diperbaiki di versi: 0.8.0 / 0.8.1
+
+### BUG-012: Trees and cliffs change their shape while they move
+- Status: TERBUKA
+- Keparahan: P2
+- Lokasi: `engine/lung/world.blood` (`leaves`), `engine/lung/build.blood` (`cliff`)
+- Pemicu: A tree, a plant or a cliff whose `at` changes from frame to frame, such as a plant that someone carries. A moving camera is fine.
+- Aktual / Diharapkan: Another shape every few centimeters, which flickers / The same shape on the way.
+- Akar masalah: The shape comes from the place. Moved by 0.03 together with the camera, a tree changed 3899 color values in a picture of 200 by 200, and a cliff 7953.
+- Perbaikan dan bukti uji: - Needs a decision: a shape from size and color would change every film with trees, First Beat included. A `seed` that can be set, as `Thing.puff` has, would leave old films alone.
+- Ditemukan / Diperbaiki di versi: 0.8.0 / -
+
+### BUG-013: The long shadow of someone who jumps stays at their feet
+- Status: TERBUKA
+- Keparahan: P3
+- Lokasi: `engine/lung/world.blood` (`shadow_of`)
+- Pemicu: `Act.jump` in a world.
+- Aktual / Diharapkan: The shadow does not move / It moves away from the sun, as it does for a ball in the air.
+- Akar masalah: `shadow_of` and `bulk_of` use `jump` only for someone who lies.
+- Perbaikan dan bukti uji: - Needs a decision: it changes how Cloud Burst, Dress Up and Small Talk look.
+- Ditemukan / Diperbaiki di versi: 0.8.0 / -
+
+### BUG-014: Patterns stop the export very far from the middle of the world
+- Status: TERBUKA
+- Keparahan: P3
+- Lokasi: `engine/lung/stuff.blood:34` (`chance`)
+- Pemicu: Grass, bricks or another material more than about 100 km to the right (`x` of 200000).
+- Aktual / Diharapkan: The program ends with `integer_overflow` / The pattern goes on.
+- Akar masalah: `(i + 4096) * 8191` is too big for its type.
+- Perbaikan dan bukti uji: -
+- Ditemukan / Diperbaiki di versi: 0.8.0 / -

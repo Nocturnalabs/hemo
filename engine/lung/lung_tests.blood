@@ -221,3 +221,14 @@ test "the shadow of someone who lies is as long as they are" {
     for p in shadow_of(0.0, who, 0.0, 0.0) { left = std.f32.min(left, p.x) }
     assert left < -1.3 && left > -1.8
 }
+
+test "books fill a shelf of any width" {
+    for w in [1.0f32, 5.5, 9.0] {
+        let right = -w
+        for t in bookcase(spot(0.0, 0.0, 0.0), w, 2.0, 0.0, hex(0x8a5a3c)) {
+            // Only books are this deep.
+            if t.form is .Block { w: wide, d, .. } { if d == 0.2 { right = std.f32.max(right, t.at.x + wide / 2.0) } }
+        }
+        assert right > w / 2.0 - 0.45 && right < w / 2.0
+    }
+}
