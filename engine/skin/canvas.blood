@@ -36,6 +36,7 @@ pub fn Canvas.new(w: u32, h: u32) -> Canvas {
 
 /// Covers the whole canvas with one opaque color.
 pub fn Canvas.clear(mut c: Canvas, color: Color) {
+    if c.alpha <= 0.0 { return }
     let r = to_byte(color.r)
     let g = to_byte(color.g)
     let b = to_byte(color.b)
@@ -145,15 +146,28 @@ pub fn Pose.to_mat(p: Pose) -> Mat {
     Mat { a: k * p.scale, b: s * p.scale, c: -s * p.scale, d: k * p.scale, e: p.x, f: p.y }
 }
 
-/// Draws `body` moved, scaled, rotated and faded as one group.
+/// Draws `body` moved, scaled, rotated and faded as one object: overlapping shapes in it do not show
+/// through each other.
 pub fn Frame.group(mut f: Frame, pose: Pose, body: (mut Frame) -> ()) {
     let mat = f.canvas.mat
     let alpha = f.canvas.alpha
     f.canvas.mat = mat.then(pose.to_mat())
-    f.canvas.alpha = alpha * clamp01(pose.alpha)
-    body(mut f)
+    let show = clamp01(pose.alpha)
+    if show >= 1.0 {
+        body(mut f)
+    } else if show <= 0.0 || alpha <= 0.0 {
+        // Still runs, because the clips in it may sound.
+        f.canvas.alpha = 0.0
+        body(mut f)
+        f.canvas.alpha = alpha
+    } else {
+        // Every blend is linear, so drawing at full strength and then mixing with the image from
+        // before equals fading a separate layer.
+        let before = f.canvas.pixels.clone()
+        body(mut f)
+        mix_over(mut f.canvas.pixels, before, show)
+    }
     f.canvas.mat = mat
-    f.canvas.alpha = alpha
 }
 
 /// Draws `body` with additive light.

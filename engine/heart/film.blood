@@ -48,6 +48,9 @@ pub linear struct Frame {
     priv wants: Vec<Want>
     /// The clips that sound in this frame.
     priv heard: Vec<Heard>
+    /// The image from before the latest scene at this depth, and how many clips sounded by then.
+    priv floor: Vec<u8>
+    priv floor_heard: u64
 }
 
 /// A stretch of a film, in frames.
@@ -75,6 +78,9 @@ pub fn Frame.scene(mut f: Frame, name: str, from: f32, len: f32, body: (mut Fram
     if !in_sequence(f.now, from, len) { return }
     let now = f.now
     let outer = f.len
+    let floor = f.canvas.pixels.clone()
+    let floor_heard = f.heard.len()
+    f.floor = []
     f.now = now - from
     f.len = len
     f.depth += 1
@@ -82,4 +88,6 @@ pub fn Frame.scene(mut f: Frame, name: str, from: f32, len: f32, body: (mut Fram
     f.depth -= 1
     f.now = now
     f.len = outer
+    f.floor = move floor
+    f.floor_heard = floor_heard
 }

@@ -12,6 +12,11 @@ Coordinates are pixels from the top left, Y down. All numbers are `f32`: write `
 | `f.scene("name", from, len) { mut s => ... }` | Runs only in that stretch; named in the studio |
 | `f.sequence(from, len) { mut s => ... }` | The same without a name |
 
+`f.enter("name", from, len, .Fade, 15.0) { mut s => ... }` is a scene that takes over from the one drawn
+just before it, in 15 frames. Make the earlier scene 15 frames longer so that they overlap. Also
+`.Slide(.Left)` and `.Wipe(.Left)`, with `.Right`, `.Up` and `.Down`. Use one or two kinds per film, and
+plain cuts for the rest. Draw shared backgrounds before the first scene and overlays after the last.
+
 Call every scene without an `if` around it. The studio lists the ones it meets on frame 0.
 
 ## Motion
@@ -90,8 +95,7 @@ f.group(hemo.Pose { x: 640.0, y: 360.0, scale: pop, rotate: 8.0, alpha: 0.9 }) {
 ```
 
 Draw an object around (0, 0), then place it with a group. Every `Pose` field is optional. `alpha`
-fades each shape separately, so overlapping shapes show through each other mid-fade: keep fades
-short, or slide and scale instead.
+fades the group as one object.
 
 ## Text
 

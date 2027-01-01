@@ -1,0 +1,120 @@
+namespace hemo
+
+/// A 20 by 10 film: black, then a red scene, then a scene that arrives in white during frames 10 to 13.
+@derive(Copy)
+priv struct TurnFilm { turn: Turn, covers: bool }
+
+impl Film for TurnFilm {
+    fn reel(film: TurnFilm) -> Reel { Reel { w: 20, h: 10, fps: 30, frames: 30 } }
+    fn draw(film: TurnFilm, mut f: Frame) {
+        let covers = film.covers
+        f.scene("red", 0.0, 13.0) { mut s => s.canvas.clear(hex(0xff0000)) }
+        f.enter("white", 10.0, 20.0, film.turn, 3.0) { mut s => if covers { s.canvas.clear(hex(0xffffff)) } }
+    }
+}
+
+/// The green of the pixel at (x, y) in frame `now`: 0 in the red scene, 255 in the white one.
+priv fn green(film: TurnFilm, voice: Voice, album: Shared<Album>, now: f32, x: u64, y: u64) -> u8 {
+    draw_at(film, voice, album, now, 1, []).pixels[(y * 20 + x) * 4 + 1]
+}
+
+/// Plays a clip, and a second later the same clip from another place, which fades in over 9 frames.
+@derive(Copy)
+priv struct FadeFilm {}
+
+impl Film for FadeFilm {
+    fn reel(film: FadeFilm) -> Reel { Reel { w: 20, h: 10, fps: 30, frames: 60 } }
+    fn draw(film: FadeFilm, mut f: Frame) {
+        f.clip("a.mp4", 0.0, 0.0, 20.0, 10.0, Look {}, Cut { volume: 0.5 })
+        f.scene("one", 0.0, 39.0) { mut s => s.clip("a.mp4", 0.0, 0.0, 20.0, 10.0, Look {}, Cut { from: 5.0 }) }
+        f.enter("two", 30.0, 30.0, .Fade, 9.0) { mut s => s.clip("a.mp4", 0.0, 0.0, 20.0, 10.0, Look {}, Cut { from: 9.0 }) }
+    }
+}
+
+priv fn square(alpha: f32) -> Vec<u8> {
+    let c = Canvas.new(4, 4)
+    c.clear(hex(0xffffff))
+    let before = c.pixels.clone()
+    c.clear(hex(0x000000))
+    mix_over(mut c.pixels, before, alpha)
+    c.pixels.clone()
+}
+
+test "mixing two images weighs them by the given share" {
+    assert square(0.0)[0] == 255
+    assert square(0.25)[0] == 191
+    assert square(1.0)[0] == 0
+}
+
+test "each transition starts with the old scene, ends with the new one, and moves the right way" {
+    provide { std.sys.Host } {
+        let voice = Voice.load()?
+        let album = Shared.new(Album.new())
+        defer Shared.release(move album)
+        for turn in [Turn.Fade, .Slide(.Left), .Slide(.Down), .Wipe(.Right), .Wipe(.Up)] {
+            let film = TurnFilm { turn, covers: true }
+            assert green(film, voice, album, 9.0, 10, 5) == 0
+            assert green(film, voice, album, 13.0, 10, 5) == 255
+        }
+        // Halfway through, frame 11 of 10 to 13.
+        assert green(TurnFilm { turn: .Fade, covers: true }, voice, album, 11.0, 3, 3) == 128
+        for (turn, x, y) in [(Turn.Slide(.Left), 19u64, 5u64), (.Slide(.Right), 0, 5), (.Slide(.Up), 10, 9), (.Slide(.Down), 10, 0), (.Wipe(.Left), 19, 5), (.Wipe(.Right), 0, 5), (.Wipe(.Up), 10, 9), (.Wipe(.Down), 10, 0)] {
+            let film = TurnFilm { turn, covers: true }
+            assert green(film, voice, album, 11.0, x, y) == 255
+            assert green(film, voice, album, 11.0, 19 - x, 9 - y) == (if x == 10 || y == 5 { 0 } else { 255 })
+        }
+    }
+}
+
+test "a scene without a backdrop does not keep the old scene below it" {
+    provide { std.sys.Host } {
+        let voice = Voice.load()?
+        let album = Shared.new(Album.new())
+        defer Shared.release(move album)
+        let film = TurnFilm { turn: .Fade, covers: false }
+        let red = draw_at(film, voice, album, 11.0, 1, []).pixels[0]
+        assert red == 128
+    }
+}
+
+test "clips crossfade with their scenes and sound below them stays" {
+    provide { std.sys.Host } {
+        let voice = Voice.load()?
+        let files = Album.new()
+        files.clips.push(Clip { name: "a.mp4", frames: 600, dir: "", matrix: "", loud: true })
+        let album = Shared.new(move files)
+        defer Shared.release(move album)
+        let heard = draw_at(FadeFilm {}, voice, album, 31.0, 1, []).heard
+        assert heard.len() == 3
+        assert heard[0].gain == 0.5
+        assert std.f32.abs(heard[1].gain - 0.8) < 0.001
+        assert std.f32.abs(heard[2].gain - 0.2) < 0.001
+    }
+}
+
+test "overlapping shapes in a faded group do not show through each other" {
+    provide { std.sys.Host } {
+        let voice = Voice.load()?
+        let album = Shared.new(Album.new())
+        defer Shared.release(move album)
+        let px = draw_at(GroupFilm {}, voice, album, 0.0, 1, []).pixels
+        // Black over red at half strength, on white: the red leaves no trace.
+        assert px[(5 * 20 + 10) * 4] == 128
+        assert px[0] == 255
+    }
+}
+
+@derive(Copy)
+priv struct GroupFilm {}
+
+impl Film for GroupFilm {
+    fn reel(film: GroupFilm) -> Reel { Reel { w: 20, h: 10, frames: 1 } }
+    fn draw(film: GroupFilm, mut f: Frame) {
+        f.canvas.clear(hex(0xffffff))
+        f.group(Pose { alpha: 0.5 }) { mut g =>
+            g.canvas.fill(Path.rect(5.0, 2.0, 10.0, 6.0, 0.0), .Solid(hex(0xff0000)))
+            g.canvas.fill(Path.rect(5.0, 2.0, 10.0, 6.0, 0.0), .Solid(hex(0x000000)))
+        }
+        f.group(Pose { alpha: 0.0 }) { mut g => g.canvas.clear(hex(0x00ff00)) }
+    }
+}

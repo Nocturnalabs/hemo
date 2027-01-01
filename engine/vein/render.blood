@@ -49,6 +49,8 @@ priv fn draw_at<F: Film>(film: F, voice: Voice, album: Shared<Album>, now: f32, 
         shots: move shots
         wants: []
         heard: []
+        floor: []
+        floor_heard: 0
     }
     let scale = 1.0 / shrink.to_f32()
     f.canvas.mat = Mat { a: scale, d: scale }

@@ -1,0 +1,110 @@
+/// Heart: how one scene takes over from another.
+namespace hemo
+
+/// The side of the frame that a transition moves toward.
+@derive(Copy, Eq)
+pub enum Side { Left, Right, Up, Down }
+
+/// How a scene arrives.
+@derive(Copy, Eq)
+pub enum Turn {
+    /// The old scene dissolves into the new one.
+    Fade
+    /// The new scene pushes the old one out.
+    Slide(Side)
+    /// A soft edge crosses the frame and uncovers the new scene.
+    Wipe(Side)
+}
+
+/// A scene that takes over from the one drawn just before it, during its first `over` frames. Let
+/// the earlier scene run `over` frames into this one. Their clips crossfade too.
+pub fn Frame.enter(mut f: Frame, name: str, from: f32, len: f32, turn: Turn, over: f32, body: (mut Frame) -> ()) {
+    let age = f.now - from
+    if !in_sequence(f.now, from, len) || age >= over || f.floor.is_empty() {
+        f.scene(name, from, len, body)
+        return
+    }
+    // Neither the first nor the last frame is wasted on a picture that has not changed.
+    let t = (age + 1.0) / (over + 1.0)
+    let old = f.canvas.pixels.clone()
+    let quiet = f.floor_heard
+    let middle = f.heard.len()
+    f.canvas.pixels = f.floor.clone()
+    f.scene(name, from, len, body)
+    for i in quiet..f.heard.len() { f.heard[i].gain *= if i < middle { 1.0 - t } else { t } }
+    f.floor_heard = quiet
+    f.canvas.turn(old, turn, t)
+}
+
+/// Mixes the image `old` with the canvas, which shows the new scene, at `t` from 0 to 1.
+priv fn Canvas.turn(mut c: Canvas, old: [u8], turn: Turn, t: f32) {
+    let smooth = t * t * (3.0 - 2.0 * t)
+    match turn {
+        .Fade => mix_over(mut c.pixels, old, t)
+        .Slide(side) => c.slide(old, side, smooth)
+        .Wipe(side) => c.wipe(old, side, smooth)
+    }
+}
+
+@inline
+priv fn mix_byte(a: u8, b: u8, weight: u32) -> u8 {
+    ((a.to_u32() * (65536 - weight) + b.to_u32() * weight + 32768) / 65536).to_u8()
+}
+
+priv fn to_weight(t: f32) -> u32 { (clamp01(t) * 65536.0 + 0.5).to_u32() }
+
+/// Keeps `t` of `pixels` and takes the rest from `old`.
+priv fn mix_over(mut pixels: Vec<u8>, old: [u8], t: f32) {
+    let weight = to_weight(t)
+    for i in 0..pixels.len() {
+        let a = old[i]
+        let b = pixels[i]
+        if a != b { pixels[i] = mix_byte(a, b, weight) }
+    }
+}
+
+/// Lays both images side by side and looks at them through a frame that moves across.
+priv fn Canvas.slide(mut c: Canvas, old: [u8], side: Side, t: f32) {
+    let fresh = c.pixels.clone()
+    let flat = side is .Left || side is .Right
+    let n = if flat { c.w } else { c.h }
+    // Moving left or up, the old image comes first along the strip.
+    let old_first = side is .Left || side is .Up
+    let shift = (if old_first { t } else { 1.0 - t }) * n.to_f32()
+    let whole = shift.to_u64()
+    let weight = to_weight(shift - whole.to_f32())
+    let step = if flat { 4 } else { c.w * 4 }
+    for y in 0..c.h {
+        for x in 0..c.w {
+            let i = (y * c.w + x) * 4
+            let along = if flat { x } else { y }
+            let start = i - along * step
+            let p = along + whole
+            let q = std.num.min(p + 1, 2 * n - 1)
+            for k in 0..3u64 {
+                let a = if p < n { if old_first { old[start + p * step + k] } else { fresh[start + p * step + k] } } else { if old_first { fresh[start + (p - n) * step + k] } else { old[start + (p - n) * step + k] } }
+                let b = if q < n { if old_first { old[start + q * step + k] } else { fresh[start + q * step + k] } } else { if old_first { fresh[start + (q - n) * step + k] } else { old[start + (q - n) * step + k] } }
+                c.pixels[i + k] = mix_byte(a, b, weight)
+            }
+        }
+    }
+}
+
+priv fn Canvas.wipe(mut c: Canvas, old: [u8], side: Side, t: f32) {
+    let soft: f32 = 0.12
+    let flat = side is .Left || side is .Right
+    let n = if flat { c.w } else { c.h }
+    let weights: Vec<u32> = []
+    for p in 0..n {
+        let u = (p.to_f32() + 0.5) / n.to_f32()
+        let behind = if side is .Left || side is .Up { 1.0 - u } else { u }
+        weights.push(to_weight((t * (1.0 + soft) - behind) / soft))
+    }
+    for y in 0..c.h {
+        for x in 0..c.w {
+            let i = (y * c.w + x) * 4
+            let weight = weights[if flat { x } else { y }]
+            for k in 0..3u64 { c.pixels[i + k] = mix_byte(old[i + k], c.pixels[i + k], weight) }
+        }
+    }
+}

@@ -13,6 +13,7 @@
 | `<Img src>` | `f.image(file, x, y, w, h, hemo.Look { ... })`, with the file listed in `pictures` |
 | `<OffthreadVideo>` | `f.clip(file, x, y, w, h, hemo.Look { ... }, hemo.Cut { ... })`, with the file listed in `clips` |
 | `parseSrt()` and a caption component | `f.captions(file, hemo.Caption { ... })`, with the file listed in `captions` |
+| `<TransitionSeries.Transition>` | `f.enter("name", from, len, .Fade, 15.0) { mut s => ... }`, with `.Slide(.Left)` and `.Wipe(.Left)` too |
 | CSS `transform` and `opacity` | `f.group(hemo.Pose { x, y, scale, rotate, alpha }) { mut g => ... }` |
 | SVG `stroke-dashoffset` | `f.canvas.stroke(path, width, paint, from, to)` |
 | `npx remotion still` | `--still N` |

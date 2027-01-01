@@ -6,7 +6,13 @@ What each version of hemo added, changed or fixed.
 
 ### New
 
+- Transitions between scenes, with `f.enter`: fade, slide and wipe, in any direction. The sound of clips crossfades
+  with them.
 - Example film Night Shift, which cuts one video clip four ways with its sound and subtitles.
+
+### Fixed
+
+- A group now fades as one object. Shapes that overlap in it no longer show through each other.
 
 ## 0.3.0 - 2027-01-01
 

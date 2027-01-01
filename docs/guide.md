@@ -69,6 +69,28 @@ impl hemo.Film for Promo {
 PNG, JPEG, WebP, BMP and GIF work, up to 64 megapixels. Phone photos are turned upright for you. Run
 the film from the root of the repo, because picture paths start there.
 
+## Transitions
+
+`f.enter` is a scene that takes over from the one drawn before it. Let the earlier scene run on for as
+many frames as the transition takes:
+
+```rust
+f.scene("morning", 0.0, 105.0) { mut s => morning(mut s) }            // 90 frames, plus 15 to overlap
+f.enter("evening", 90.0, 90.0, .Fade, 15.0) { mut s => evening(mut s) }
+```
+
+| Transition | What happens |
+|---|---|
+| `.Fade` | The old scene dissolves into the new one |
+| `.Slide(.Left)` | The new scene pushes the old one out to the left |
+| `.Wipe(.Left)` | A soft edge moves left and uncovers the new scene |
+
+`.Right`, `.Up` and `.Down` work as well. Clips in both scenes crossfade their sound. Draw a background
+that both scenes share before the first scene, and logos or subtitles that should stay still after the
+last one.
+
+A slide always moves the whole frame, even inside a group.
+
 ## Video clips
 
 Save a video in `films/<name>/assets/`, list it in `clips`, and play it with `f.clip`:
@@ -131,7 +153,6 @@ hemo uses a system font (Segoe UI on Windows). Choose other TrueType files with 
 - A clip whose `speed` changes from frame to frame jumps around and stays silent.
 - A GIF shows only its first frame with `f.image`; play it with `f.clip` instead.
 - HEIC photos from an iPhone must be converted to JPEG first.
-- Group opacity applies to each shape, so overlapping shapes show through each other while fading.
 - Text runs left to right and breaks at spaces, without ligatures or emoji. TrueType (`glyf`) fonts only.
 - Subtitles ignore styles and positions from their file, such as italics or colors.
 - Blood is pre-alpha, so `workspace.blood` pins the compiler version.
