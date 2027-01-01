@@ -18,8 +18,11 @@ pub fn Reel.check(r: Reel) fails { RenderError } {
     if !sized || r.frames == 0 || r.fps == 0 || r.fps > 240 { fail .BadReel }
 }
 
-/// Draws the film at time `now`, in frames.
-priv fn draw_at<F: Film>(film: F, voice: Voice, now: f32) -> Vec<u8> {
+/// A drawn frame and the scenes the film announced while drawing it.
+priv struct Drawn { pixels: Vec<u8>, scenes: Vec<Scene> }
+
+/// Draws the film at time `now`, in frames, at `1 / shrink` of full size.
+priv fn draw_at<F: Film>(film: F, voice: Voice, now: f32, shrink: u32) -> Drawn {
     let r = film.reel()
     let f = Frame {
         now
@@ -27,21 +30,27 @@ priv fn draw_at<F: Film>(film: F, voice: Voice, now: f32) -> Vec<u8> {
         fps: r.fps.to_f32()
         w: r.w.to_f32()
         h: r.h.to_f32()
-        canvas: Canvas.new(r.w, r.h)
+        canvas: Canvas.new(std.num.max(r.w / shrink, 1), std.num.max(r.h / shrink, 1))
         voice: voice.clone()
+        scenes: []
+        depth: 0
     }
+    let scale = 1.0 / shrink.to_f32()
+    f.canvas.mat = Mat { a: scale, d: scale }
     film.draw(mut f)
-    move f.canvas.pixels
+    let Frame { canvas, scenes, .. } = move f
+    let Canvas { pixels, .. } = move canvas
+    Drawn { pixels: move pixels, scenes: move scenes }
 }
 
 /// Renders one frame as RGBA. `blur` is how many moments inside a half-frame shutter to average;
 /// 1 turns motion blur off.
 pub fn render_frame<F: Film>(film: F, voice: Voice, number: u64, blur: u64) -> Vec<u8> {
     let taps = std.num.clamp(blur, 1, 16)
-    if taps == 1 { return draw_at(film, voice, number.to_f32()) }
+    if taps == 1 { return draw_at(film, voice, number.to_f32(), 1).pixels }
     let sums: Vec<u32> = []
     for i in 0..taps {
-        let px = draw_at(film, voice, number.to_f32() + 0.5 * i.to_f32() / taps.to_f32())
+        let px = draw_at(film, voice, number.to_f32() + 0.5 * i.to_f32() / taps.to_f32(), 1).pixels
         if i == 0 { sums = Vec.filled(px.len(), 0) }
         for j in 0..px.len() { sums[j] += px[j].to_u32() }
     }

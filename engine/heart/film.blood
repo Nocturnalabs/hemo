@@ -28,7 +28,13 @@ pub struct Frame {
     pub canvas: Canvas
     /// Owned, so that closures in a film may capture text freely.
     pub voice: Voice
+    /// The film's outermost sequences, for the studio's timeline.
+    priv scenes: Vec<Scene>
+    priv depth: u32
 }
+
+/// A stretch of a film, in frames.
+pub struct Scene { pub name: str, pub from: f32, pub len: f32 }
 
 /// Seconds since the current sequence began.
 pub fn Frame.seconds(f: Frame) -> f32 { f.now / f.fps }
@@ -43,12 +49,20 @@ pub fn in_sequence(now: f32, from: f32, len: f32) -> bool { now >= from && now <
 
 /// Draws `body` only during `[from, from + len)`, with its clock restarted at zero.
 pub fn Frame.sequence(mut f: Frame, from: f32, len: f32, body: (mut Frame) -> ()) {
+    f.scene("", from, len, body)
+}
+
+/// A sequence with a name that the studio shows on its timeline.
+pub fn Frame.scene(mut f: Frame, name: str, from: f32, len: f32, body: (mut Frame) -> ()) {
+    if f.depth == 0 { f.scenes.push(Scene { name: name.clone(), from, len }) }
     if !in_sequence(f.now, from, len) { return }
     let now = f.now
     let outer = f.len
     f.now = now - from
     f.len = len
+    f.depth += 1
     body(mut f)
+    f.depth -= 1
     f.now = now
     f.len = outer
 }

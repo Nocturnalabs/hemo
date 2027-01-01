@@ -5,6 +5,7 @@
 | `<Composition>` | `impl hemo.Film` dan `hemo.Reel { w, h, fps, frames }` |
 | `useCurrentFrame()` | `f.now` (dimulai lagi dari 0 di tiap sequence) |
 | `<Sequence from durationInFrames>` | `f.sequence(from, len) { mut s => ... }` |
+| `<Sequence name="...">` | `f.scene("nama", from, len) { mut s => ... }` |
 | `interpolate()` dengan clamp | `hemo.interpolate(t, t0, t1, a, b)` |
 | `interpolate()` dengan easing | `hemo.ease(t, t0, t1, a, b, motion.Ease.glide())` |
 | `spring()` | `hemo.spring(now, fps, start, seconds, bounce)` |
@@ -12,6 +13,10 @@
 | CSS `transform` dan `opacity` | `f.group(hemo.Pose { x, y, scale, rotate, alpha }) { mut g => ... }` |
 | SVG `stroke-dashoffset` | `f.canvas.stroke(path, width, paint, from, to)` |
 | `npx remotion still` | `--still N` |
+| `npx remotion studio` | `.\studio.ps1 nama_film` atau `--studio` |
+
+Timeline studio menampilkan `sequence` dan `scene` terluar yang dipanggil saat frame 0 digambar.
+Panggil semuanya tanpa syarat `if`, supaya tidak ada yang hilang dari timeline.
 
 ## Menggambar
 

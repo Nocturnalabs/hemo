@@ -15,10 +15,10 @@ impl hemo.Film for FirstBeat {
 
     fn draw(film: FirstBeat, mut f: hemo.Frame) {
         backdrop(mut f)
-        f.sequence(0.0, 84.0) { mut s => pulse_line(mut s) }
-        f.sequence(76.0, 84.0) { mut s => title(mut s) }
-        f.sequence(154.0, 82.0) { mut s => organs(mut s) }
-        f.sequence(230.0, 70.0) { mut s => finale(mut s) }
+        f.scene("pulse", 0.0, 84.0) { mut s => pulse_line(mut s) }
+        f.scene("title", 76.0, 84.0) { mut s => title(mut s) }
+        f.scene("organs", 154.0, 82.0) { mut s => organs(mut s) }
+        f.scene("finale", 230.0, 70.0) { mut s => finale(mut s) }
     }
 }
 

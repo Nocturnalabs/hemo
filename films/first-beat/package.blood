@@ -3,7 +3,7 @@ Package {
     name: "first_beat"
     entry: "first_beat.main"
     deps: [
-        Dep { name: "hemo", caps: [.Clock, .Env, .Fs, .Process, .Scheduler, .Stdio] },
+        Dep { name: "hemo", caps: [.Clock, .Env, .Fs, .Net, .Process, .Scheduler, .Stdio] },
         Dep { name: "motion", source: .Blood },
     ]
 }

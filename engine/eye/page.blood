@@ -1,0 +1,267 @@
+/// Eye: the studio page.
+namespace hemo
+
+priv const PAGE: str = r##"<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hemo studio</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 29C6 21 2 16 2 10.500a7 7 0 0 1 14-2.500 7 7 0 0 1 14 2.500C30 16 26 21 16 29z' fill='%23ff2d46'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:dark;--ink:#0b0710;--panel:#150d17;--line:#33212d;--bone:#fff1ea;--ash:#b19fa8;--blood:#ff2d46;--ember:#ff8a3d}
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--ink);color:var(--bone);font:14px/1.4 "Segoe UI",system-ui,sans-serif}
+header{display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid var(--line)}
+header b{font-size:16px}
+#spec{color:var(--ash)}
+#state{margin-left:auto;color:var(--ash)}
+#state.bad{color:var(--ember)}
+#stage{min-height:0;padding:16px;display:grid;place-items:center;background:#060409}
+canvas{display:block;max-width:100%;max-height:100%;min-width:0;min-height:0;object-fit:contain;background:#000}
+footer{background:var(--panel);border-top:1px solid var(--line);padding:10px 16px 14px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
+button,select{height:34px;border:1px solid var(--line);border-radius:7px;background:#22141f;color:var(--bone);font:inherit;padding:0 12px;cursor:pointer}
+button:hover,select:hover{border-color:#6b3a4c}
+button:focus-visible,select:focus-visible,#track:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
+button[aria-pressed=true]{background:#4a1626;border-color:var(--blood)}
+#play{min-width:78px;background:var(--blood);border-color:var(--blood);color:#1b0308;font-weight:600}
+#clock{font-variant-numeric:tabular-nums;margin-left:6px;white-space:nowrap}
+#clock span{color:var(--ash)}
+.right{margin-left:auto;display:flex;gap:8px;align-items:center}
+label{color:var(--ash);display:flex;gap:6px;align-items:center}
+#track{position:relative;touch-action:none;cursor:ew-resize;user-select:none}
+#ruler{position:relative;height:20px;color:var(--ash);font-size:12px;font-variant-numeric:tabular-nums}
+#ruler i{position:absolute;top:0;bottom:0;border-left:1px solid var(--line);padding-left:4px;font-style:normal;white-space:nowrap}
+#ready{display:block;width:100%;height:4px;background:#22141f}
+#scenes{max-height:132px;overflow-y:auto;padding-top:5px}
+.row{position:relative;height:28px}
+.scene{position:absolute;top:2px;height:24px;padding:0 8px;border-radius:5px;background:#3a1724;border-color:#6b2a3c;text-align:left;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#head{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--ember);pointer-events:none}
+#head::before{content:"";position:absolute;top:0;left:-4px;border:5px solid transparent;border-top:7px solid var(--ember)}
+@media(max-width:640px){#spec{display:none}.right{margin-left:0}}
+</style>
+</head>
+<body>
+<header><b>hemo studio</b><span id="spec"></span><span id="state" role="status">Menyambung…</span></header>
+<main id="stage"><canvas id="view" width="1280" height="720" aria-label="Pratinjau film"></canvas></main>
+<footer>
+<div class="bar">
+<button id="play" title="Spasi">Putar</button>
+<button id="back" title="Panah kiri" aria-label="Mundur satu frame">−1</button>
+<button id="next" title="Panah kanan" aria-label="Maju satu frame">+1</button>
+<button id="loop" aria-pressed="true" title="L">Ulangi</button>
+<div id="clock"></div>
+<div class="right">
+<label>Resolusi <select id="quality"><option value="1">Penuh</option><option value="2">1/2</option><option value="4">1/4</option></select></label>
+<button id="save">Simpan PNG</button>
+</div>
+</div>
+<div id="track" role="slider" tabindex="0" aria-label="Posisi frame" aria-valuemin="0">
+<div id="ruler"></div><canvas id="ready" height="1"></canvas><div id="scenes"></div><div id="head"></div>
+</div>
+</footer>
+<script>
+const $ = id => document.getElementById(id)
+const view = $('view'), paint = view.getContext('2d', {alpha: false})
+const BUDGET = 400e6, LANES = 5
+let film = null, at = 0, playing = false, loop = true, scene = -1, quality = 1
+let cache = new Map(), busy = new Map(), epoch = 0, last = 0, carry = 0, shown = -1, sound = null, dirty = true
+
+const range = () => scene < 0 ? [0, film.frames - 1]
+  : [film.scenes[scene].from, Math.min(film.frames, film.scenes[scene].from + film.scenes[scene].len) - 1]
+const say = (text, bad) => { $('state').textContent = text; $('state').className = bad ? 'bad' : '' }
+const size = () => [Math.max(1, Math.floor(film.w / quality)), Math.max(1, Math.floor(film.h / quality))]
+
+function forget() {
+  epoch++
+  for (const c of busy.values()) c.abort()
+  busy.clear(); cache.clear(); shown = -1; dirty = true
+}
+
+// Frames worth having, nearest first: the current one, then those playback reaches next.
+function wanted() {
+  const [w, h] = size(), [a, b] = range(), out = [at]
+  const room = Math.max(4, Math.min(90, Math.floor(BUDGET / (w * h * 4)) - 8))
+  for (let i = 1, n = at; i < room; i++) {
+    n++
+    if (n > b) { if (!loop) break; n = a }
+    if (n === at) break
+    out.push(n)
+  }
+  return out
+}
+
+function fill() {
+  if (!film) return
+  const want = wanted(), keep = new Set(want)
+  for (const [n, c] of busy) if (!keep.has(n)) { c.abort(); busy.delete(n) }
+  for (const n of want) {
+    if (busy.size >= LANES) break
+    if (!cache.has(n) && !busy.has(n)) load(n)
+  }
+}
+
+async function load(n) {
+  const mine = epoch, stop = new AbortController(), [w, h] = size()
+  busy.set(n, stop)
+  try {
+    const r = await fetch(`/frame/${n}/${quality}`, {signal: stop.signal})
+    if (!r.ok) throw new Error(r.status)
+    const data = new ImageData(new Uint8ClampedArray(await r.arrayBuffer()), w, h)
+    if (mine !== epoch) return
+    cache.set(n, data); dirty = true
+    const most = Math.max(8, Math.floor(BUDGET / (w * h * 4)))
+    if (cache.size > most) {
+      const keep = new Set(wanted())
+      for (const k of cache.keys()) { if (cache.size <= most) break; if (!keep.has(k)) cache.delete(k) }
+    }
+  } catch (e) {
+    if (e.name !== 'AbortError') await new Promise(r => setTimeout(r, 500))
+  }
+  if (busy.get(n) === stop) busy.delete(n)
+  fill()
+}
+
+function seek(n) {
+  const [a, b] = range()
+  at = Math.max(0, Math.min(film.frames - 1, Math.round(n)))
+  if (scene >= 0 && (at < a || at > b)) pick(-1)
+  carry = 0; dirty = true
+  if (sound) sound.currentTime = at / film.fps
+  fill()
+}
+
+function setPlaying(on) {
+  const [a, b] = range()
+  if (on && at >= b) seek(a)
+  playing = on; carry = 0
+  $('play').textContent = on ? 'Jeda' : 'Putar'
+  if (sound) { if (on) { sound.currentTime = at / film.fps; sound.play().catch(() => {}) } else sound.pause() }
+  dirty = true
+}
+
+function pick(i) {
+  scene = i
+  document.querySelectorAll('.scene').forEach((e, k) => e.setAttribute('aria-pressed', k === i))
+  if (i >= 0) { const [a, b] = range(); if (at < a || at > b) seek(a) }
+  fill()
+}
+
+function tick(now) {
+  requestAnimationFrame(tick)
+  const dt = Math.min(now - last, 250); last = now
+  if (!film) return
+  if (playing) {
+    carry += dt * film.fps / 1000
+    while (carry >= 1 && playing) {
+      const [a, b] = range()
+      const n = at >= b ? (loop ? a : -1) : at + 1
+      if (n < 0) { setPlaying(false); break }
+      // Wait for a frame that is still being drawn instead of skipping it.
+      if (!cache.has(n)) { carry = 1; if (sound) sound.pause(); fill(); break }
+      carry--; at = n; dirty = true
+      if (sound) {
+        if (Math.abs(sound.currentTime - at / film.fps) > 0.12) sound.currentTime = at / film.fps
+        if (sound.paused) sound.play().catch(() => {})
+      }
+      fill()
+    }
+  }
+  if (!dirty) return
+  dirty = false
+  const img = cache.get(at)
+  if (img && shown !== at) {
+    if (view.width !== img.width || view.height !== img.height) { view.width = img.width; view.height = img.height }
+    paint.putImageData(img, 0, 0); shown = at
+  }
+  const s = at / film.fps
+  $('clock').innerHTML = `Frame ${at} <span>/ ${film.frames - 1} · ${s.toFixed(2)} dtk</span>`
+  $('head').style.left = (at + .5) / film.frames * 100 + '%'
+  $('track').setAttribute('aria-valuenow', at)
+  $('track').setAttribute('aria-valuetext', `Frame ${at}, ${s.toFixed(2)} detik`)
+  const strip = $('ready'), g = strip.getContext('2d')
+  strip.width = film.frames; g.fillStyle = '#ff2d46'
+  for (const n of cache.keys()) g.fillRect(n, 0, 1, 1)
+}
+
+function build() {
+  $('spec').textContent = `${film.w}×${film.h} · ${film.fps} fps · ${(film.frames / film.fps).toFixed(1)} dtk`
+  $('track').setAttribute('aria-valuemax', film.frames - 1)
+  const secs = film.frames / film.fps, step = [.5, 1, 2, 5, 10, 30, 60, 300].find(s => secs / s <= 12) || 600
+  $('ruler').replaceChildren(...Array.from({length: Math.ceil(secs / step)}, (_, i) => {
+    const e = document.createElement('i')
+    e.style.left = i * step / secs * 100 + '%'; e.textContent = +(i * step).toFixed(1) + 's'
+    return e
+  }))
+  // Overlapping scenes go on separate rows.
+  const rows = []
+  film.scenes.forEach((s, i) => {
+    let r = rows.find(r => r.end <= s.from)
+    if (!r) { r = {end: 0, el: document.createElement('div')}; r.el.className = 'row'; rows.push(r) }
+    r.end = s.from + s.len
+    const e = document.createElement('button')
+    e.className = 'scene'; e.textContent = s.name || `frame ${s.from}`
+    e.title = `${e.textContent}: frame ${s.from}–${s.from + s.len - 1}. Klik untuk memutar adegan ini saja.`
+    e.style.left = s.from / film.frames * 100 + '%'; e.style.width = s.len / film.frames * 100 + '%'
+    e.setAttribute('aria-pressed', 'false')
+    e.onclick = () => pick(scene === i ? -1 : i)
+    r.el.append(e)
+  })
+  $('scenes').replaceChildren(...rows.map(r => r.el))
+}
+
+async function connect() {
+  try {
+    const r = await fetch('/film', {cache: 'no-store'})
+    if (!r.ok) throw new Error(r.status)
+    const next = await r.json()
+    if (!film || next.build !== film.build) {
+      const again = film !== null
+      film = next; scene = -1; at = Math.min(at, film.frames - 1)
+      forget(); build()
+      if (sound) { sound.pause(); URL.revokeObjectURL(sound.src); sound = null }
+      if (film.audio) {
+        const a = await fetch('/audio')
+        if (a.ok) { sound = new Audio(URL.createObjectURL(await a.blob())); sound.currentTime = at / film.fps }
+      }
+      if (again && playing) setPlaying(true)
+      fill()
+    }
+    say('Tersambung')
+  } catch { say('Terputus. Menunggu film dijalankan lagi…', true) }
+  setTimeout(connect, 1000)
+}
+
+const track = $('track'), toFrame = e => { const b = track.getBoundingClientRect(); return Math.floor((e.clientX - b.left) / b.width * film.frames) }
+track.onpointerdown = e => { if (!film || e.target.closest('.scene')) return; track.setPointerCapture(e.pointerId); seek(toFrame(e)) }
+track.onpointermove = e => { if (film && track.hasPointerCapture(e.pointerId)) seek(toFrame(e)) }
+$('play').onclick = () => film && setPlaying(!playing)
+$('back').onclick = () => { if (film) { setPlaying(false); seek(at - 1) } }
+$('next').onclick = () => { if (film) { setPlaying(false); seek(at + 1) } }
+$('loop').onclick = () => { loop = !loop; $('loop').setAttribute('aria-pressed', loop); if (film) fill() }
+$('quality').onchange = e => { quality = +e.target.value; if (film) { forget(); fill() } }
+$('save').onclick = () => view.toBlob(b => {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `frame-${shown}.png`; a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+})
+addEventListener('keydown', e => {
+  if (!film || e.ctrlKey || e.altKey || e.metaKey || e.target.tagName === 'SELECT') return
+  const step = e.shiftKey ? 10 : 1
+  if (e.key === ' ') { if (e.target.tagName === 'BUTTON') return; setPlaying(!playing) }
+  else if (e.key === 'ArrowLeft') { setPlaying(false); seek(at - step) }
+  else if (e.key === 'ArrowRight') { setPlaying(false); seek(at + step) }
+  else if (e.key === 'Home') seek(range()[0])
+  else if (e.key === 'End') seek(range()[1])
+  else if (e.key === 'l' || e.key === 'L') $('loop').click()
+  else if (e.key === 'Escape') pick(-1)
+  else return
+  e.preventDefault()
+})
+// Animation stops in a hidden tab, so the sound must stop with it.
+document.addEventListener('visibilitychange', () => { if (document.hidden && film) setPlaying(false) })
+connect(); requestAnimationFrame(tick)
+</script>
+</body>
+</html>
+"##

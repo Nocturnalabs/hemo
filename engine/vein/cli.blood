@@ -11,15 +11,26 @@ pub struct Options {
     blur: u64
     @cli.Command(help: "Audio file to put under the video", default: "")
     audio: str
+    @cli.Command(help: "Open the film in the studio instead of exporting it")
+    studio: bool
+    @cli.Command(help: "Port for the studio", default: "4477")
+    port: u16
 }
 
 /// Parses the command line, renders `film` and returns the exit code.
 pub fn run<F: Film + std.Shareable>(film: F) -> u8
-    needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks }
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.tasks.Tasks }
 {
     try {
         let o = cli.parse<Options>(std.os.args())?
         let voice = Voice.load()?
+        if o.studio {
+            studio(film, voice, o.audio, o.port) catch {
+                std.sys.IoError { .. } => return complain("the studio could not start; port ${o.port} may be in use")
+                _ => ?
+            }
+            return 0
+        }
         let timer = std.time.Timer.start()
         let dir = std.path.parent(o.out) ?? ""
         if !dir.is_empty() { std.sys.Fs.make_dir_all(dir)? }

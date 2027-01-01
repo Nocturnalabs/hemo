@@ -1,0 +1,129 @@
+/// Eye: the studio, a local web page for watching a film without exporting it.
+namespace hemo
+
+/// What the page needs to know about a film.
+@derive(std.Json)
+priv struct FilmInfo { w: u32, h: u32, fps: u32, frames: u64, audio: bool, build: str, scenes: Vec<SceneInfo> }
+
+@derive(std.Json)
+priv struct SceneInfo { name: str, from: f32, len: f32 }
+
+@derive(Copy, Eq, Show)
+pub enum Route {
+    Page
+    Film
+    Audio
+    /// One frame, drawn at `1 / shrink` of full size.
+    Still { number: u64, shrink: u32 }
+    Missing
+}
+
+/// Reads the path of a request such as `GET /frame/12/2 HTTP/1.1`.
+pub fn route_of(request: str) -> Route {
+    let words = request.split(" ")
+    if words.len() < 2 || words[0] != "GET" { return .Missing }
+    let parts = words[1].split("/")
+    if parts.len() == 2 {
+        return match parts[1] {
+            "" => .Page
+            "film" => .Film
+            "audio" => .Audio
+            _ => .Missing
+        }
+    }
+    if parts.len() != 4 || parts[1] != "frame" { return .Missing }
+    let shrink: u32 = match parts[3] {
+        "1" => 1
+        "2" => 2
+        "4" => 4
+        _ => return .Missing
+    }
+    let number = std.num.parse_u64(parts[2]) catch { std.Malformed { .. } | std.Overflow { .. } => return .Missing }
+    .Still { number, shrink }
+}
+
+/// Whether the request names this computer as its host. Refusing other names keeps websites from
+/// reaching the studio through a domain that points at 127.0.0.1.
+pub fn is_local(request: str, port: u16) -> bool {
+    for line in request.lines() {
+        let low = std.text.ascii_lower_str(line.trim())
+        if low.starts_with("host:") { return low == "host: 127.0.0.1:$port" || low == "host: localhost:$port" }
+    }
+    false
+}
+
+priv fn reply(fd: std.os.Fd, status: str, kind: str, body: [u8]) needs { std.sys.Net } fails { std.sys.IoError } {
+    std.sys.Net.send(fd, "HTTP/1.1 $status\r\nContent-Type: $kind\r\nContent-Length: ${body.len()}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n")?
+    std.sys.Net.send(fd, body)?
+}
+
+/// Reads a request's head. Browsers open spare connections that stay silent, so this gives up
+/// after a moment.
+priv fn read_head(fd: std.os.Fd) -> str needs { std.sys.Net, std.sys.Clock } fails { std.sys.IoError, std.Malformed } {
+    std.sys.Net.set_nonblocking(fd, true)?
+    let rx = std.bytes.Bytes.with_capacity(2048)
+    let start = std.sys.Clock.now()
+    while rx.len() < 16384 {
+        match (try std.sys.Net.recv_upto(fd, mut rx, 4096)) {
+            .Ok(n) => {
+                if n == 0 { break }
+                if rx.to_str()?.contains("\r\n\r\n") { break }
+            }
+            .Err(e) => {
+                if !(e.kind is .WouldBlock) || std.sys.Clock.now() - start > 400_000_000 { fail e }
+                std.time.sleep(std.time.millis(1))
+            }
+        }
+    }
+    std.sys.Net.set_nonblocking(fd, false)?
+    rx.to_str()?
+}
+
+priv fn answer<F: Film>(move fd: std.os.Fd, film: F, voice: Voice, info: str, audio: str, port: u16)
+    needs { std.sys.Net, std.sys.Clock, std.sys.Fs }
+    fails { std.sys.IoError, std.Malformed }
+{
+    defer std.sys.Net.close_quiet(move fd)
+    let head = read_head(fd)?
+    if !is_local(head, port) { return reply(fd, "403 Forbidden", "text/plain", "forbidden")? }
+    match route_of(head) {
+        .Page => reply(fd, "200 OK", "text/html; charset=utf-8", PAGE)?
+        .Film => reply(fd, "200 OK", "application/json", info)?
+        .Audio => {
+            if audio.is_empty() { return reply(fd, "404 Not Found", "text/plain", "no audio")? }
+            reply(fd, "200 OK", "application/octet-stream", std.sys.Fs.read(audio)?)?
+        }
+        .Still { number, shrink } => {
+            if number >= film.reel().frames { return reply(fd, "404 Not Found", "text/plain", "no such frame")? }
+            reply(fd, "200 OK", "application/octet-stream", draw_at(film, voice, number.to_f32(), shrink).pixels)?
+        }
+        .Missing => reply(fd, "404 Not Found", "text/plain", "not found")?
+    }
+}
+
+/// Serves the studio on 127.0.0.1 until the program is stopped. Each worker answers one request
+/// at a time, so the page's parallel requests use several cores.
+pub fn studio<F: Film + std.Shareable>(film: F, voice: Voice, audio: str, port: u16)
+    needs { std.sys.Net, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks }
+    fails { RenderError, std.sys.IoError }
+{
+    let r = film.reel()
+    r.check()?
+    let scenes: Vec<SceneInfo> = []
+    for s in draw_at(film, voice, 0.0, 4).scenes { scenes.push(SceneInfo { name: s.name.clone(), from: s.from, len: s.len }) }
+    let info = std.json.encode(FilmInfo { w: r.w, h: r.h, fps: r.fps, frames: r.frames, audio: !audio.is_empty(), build: "${std.time.wall_ns()}", scenes: move scenes })
+    // Without `reuse_addr: false`, Windows lets two studios share a port.
+    let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(port), std.sys.ListenOptions { reuse_addr: false })?
+    defer std.sys.Net.close_quiet(move listener)
+    std.sys.Stdio.eprintln("hemo: studio at http://127.0.0.1:$port (Ctrl+C to stop)")
+    let workers: Vec<u64> = []
+    for i in 0..std.num.clamp(std.tasks.Tasks.width(), 2, 8) { workers.push(i) }
+    std.tasks.par_for(workers) { _ =>
+        while true {
+            if (try std.sys.Net.accept(listener)) is .Ok(fd) {
+                // A browser that hangs up mid-answer only ends its own request.
+                let _: Option<()> = try answer(move fd, film, voice, info, audio, port)
+            }
+        }
+    }
+}
