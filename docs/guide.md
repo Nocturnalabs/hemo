@@ -20,8 +20,7 @@ Press Ctrl+C to stop.
 | Turn looping on or off | L |
 
 A thin red line on the timeline marks the frames that are ready. For a heavy film, lower the
-resolution (**Resolusi**; the studio's labels are still in Indonesian). Only this computer can open
-the studio.
+**Resolution**. Only this computer can open the studio.
 
 Outside Windows, run `out/first-beat --studio` after building, and rebuild by hand.
 

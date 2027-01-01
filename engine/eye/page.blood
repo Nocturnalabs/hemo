@@ -2,7 +2,7 @@
 namespace hemo
 
 priv const PAGE: str = r##"<!doctype html>
-<html lang="id">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -43,21 +43,21 @@ label{color:var(--ash);display:flex;gap:6px;align-items:center}
 </style>
 </head>
 <body>
-<header><b>hemo studio</b><span id="spec"></span><span id="state" role="status">Menyambung…</span></header>
-<main id="stage"><canvas id="view" width="1280" height="720" aria-label="Pratinjau film"></canvas></main>
+<header><b>hemo studio</b><span id="spec"></span><span id="state" role="status">Connecting…</span></header>
+<main id="stage"><canvas id="view" width="1280" height="720" aria-label="Film preview"></canvas></main>
 <footer>
 <div class="bar">
-<button id="play" title="Spasi">Putar</button>
-<button id="back" title="Panah kiri" aria-label="Mundur satu frame">−1</button>
-<button id="next" title="Panah kanan" aria-label="Maju satu frame">+1</button>
-<button id="loop" aria-pressed="true" title="L">Ulangi</button>
+<button id="play" title="Space">Play</button>
+<button id="back" title="Left arrow" aria-label="Back one frame">−1</button>
+<button id="next" title="Right arrow" aria-label="Forward one frame">+1</button>
+<button id="loop" aria-pressed="true" title="L">Loop</button>
 <div id="clock"></div>
 <div class="right">
-<label>Resolusi <select id="quality"><option value="1">Penuh</option><option value="2">1/2</option><option value="4">1/4</option></select></label>
-<button id="save">Simpan PNG</button>
+<label>Resolution <select id="quality"><option value="1">Full</option><option value="2">1/2</option><option value="4">1/4</option></select></label>
+<button id="save">Save PNG</button>
 </div>
 </div>
-<div id="track" role="slider" tabindex="0" aria-label="Posisi frame" aria-valuemin="0">
+<div id="track" role="slider" tabindex="0" aria-label="Frame position" aria-valuemin="0">
 <div id="ruler"></div><canvas id="ready" height="1"></canvas><div id="scenes"></div><div id="head"></div>
 </div>
 </footer>
@@ -136,7 +136,7 @@ function setPlaying(on) {
   const [a, b] = range()
   if (on && at >= b) seek(a)
   playing = on; carry = 0
-  $('play').textContent = on ? 'Jeda' : 'Putar'
+  $('play').textContent = on ? 'Pause' : 'Play'
   if (sound) { if (on) { sound.currentTime = at / film.fps; sound.play().catch(() => {}) } else sound.pause() }
   dirty = true
 }
@@ -176,17 +176,17 @@ function tick(now) {
     paint.putImageData(img, 0, 0); shown = at
   }
   const s = at / film.fps
-  $('clock').innerHTML = `Frame ${at} <span>/ ${film.frames - 1} · ${s.toFixed(2)} dtk</span>`
+  $('clock').innerHTML = `Frame ${at} <span>/ ${film.frames - 1} · ${s.toFixed(2)} s</span>`
   $('head').style.left = (at + .5) / film.frames * 100 + '%'
   $('track').setAttribute('aria-valuenow', at)
-  $('track').setAttribute('aria-valuetext', `Frame ${at}, ${s.toFixed(2)} detik`)
+  $('track').setAttribute('aria-valuetext', `Frame ${at}, ${s.toFixed(2)} seconds`)
   const strip = $('ready'), g = strip.getContext('2d')
   strip.width = film.frames; g.fillStyle = '#ff2d46'
   for (const n of cache.keys()) g.fillRect(n, 0, 1, 1)
 }
 
 function build() {
-  $('spec').textContent = `${film.w}×${film.h} · ${film.fps} fps · ${(film.frames / film.fps).toFixed(1)} dtk`
+  $('spec').textContent = `${film.w}×${film.h} · ${film.fps} fps · ${(film.frames / film.fps).toFixed(1)} s`
   $('track').setAttribute('aria-valuemax', film.frames - 1)
   const secs = film.frames / film.fps, step = [.5, 1, 2, 5, 10, 30, 60, 300].find(s => secs / s <= 12) || 600
   $('ruler').replaceChildren(...Array.from({length: Math.ceil(secs / step)}, (_, i) => {
@@ -202,7 +202,7 @@ function build() {
     r.end = s.from + s.len
     const e = document.createElement('button')
     e.className = 'scene'; e.textContent = s.name || `frame ${s.from}`
-    e.title = `${e.textContent}: frame ${s.from}–${s.from + s.len - 1}. Klik untuk memutar adegan ini saja.`
+    e.title = `${e.textContent}: frame ${s.from}–${s.from + s.len - 1}. Click to play only this scene.`
     e.style.left = s.from / film.frames * 100 + '%'; e.style.width = s.len / film.frames * 100 + '%'
     e.setAttribute('aria-pressed', 'false')
     e.onclick = () => pick(scene === i ? -1 : i)
@@ -228,8 +228,8 @@ async function connect() {
       if (again && playing) setPlaying(true)
       fill()
     }
-    say('Tersambung')
-  } catch { say('Terputus. Menunggu film dijalankan lagi…', true) }
+    say('Connected')
+  } catch { say('Disconnected. Waiting for the film to start again…', true) }
   setTimeout(connect, 1000)
 }
 

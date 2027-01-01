@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Buka studio untuk sebuah film, dan bangun ulang setiap kali file di engine/ atau films/ disimpan.
+  Opens the studio for a film, and rebuilds whenever a file in engine/ or films/ is saved.
 .EXAMPLE
   .\studio.ps1 first_beat
 #>
@@ -13,7 +13,7 @@ $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $blood = (Get-Command blood -ErrorAction SilentlyContinue).Source
 if (-not $blood) { $blood = Join-Path $HOME '.blood\bin\blood.exe' }
-if (-not (Test-Path $blood)) { throw 'blood tidak ditemukan. Pasang Blood atau tambahkan ke PATH.' }
+if (-not (Test-Path $blood)) { throw 'blood was not found. Install Blood or add it to PATH.' }
 New-Item -ItemType Directory -Force out | Out-Null
 
 function Get-Stamp {
@@ -21,7 +21,7 @@ function Get-Stamp {
     ($files | ForEach-Object { "$($_.FullName)|$($_.LastWriteTimeUtc.Ticks)" }) -join "`n"
 }
 
-# Windows mengunci .exe yang sedang jalan, jadi build bergantian di antara dua nama.
+# Windows locks a running .exe, so builds alternate between two names.
 $server = $null; $slot = 0; $seen = ''
 try {
     while ($true) {
@@ -29,19 +29,22 @@ try {
         if ($now -ne $seen) {
             $seen = $now
             $exe = Join-Path $PSScriptRoot "out\studio-$Film-$slot.exe"
-            Write-Host "Membangun $Film..."
+            Write-Host "Building $Film..."
             & $blood build "$Film.main" -o $exe
+            # Draw one frame first, so a broken picture or subtitle file cannot replace a working studio.
+            if ($LASTEXITCODE -eq 0) { & $exe --still 0 -o "out\studio-$Film.png" | Out-Null }
             if ($LASTEXITCODE -eq 0) {
                 $first = $null -eq $server
                 if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id; $server.WaitForExit() }
                 $arguments = @('--studio', '--port', $Port)
                 if ($Audio) { $arguments += @('--audio', "`"$Audio`"") }
                 $server = Start-Process $exe -ArgumentList $arguments -NoNewWindow -PassThru
+                $null = $server.Handle # Without this, ExitCode stays empty.
                 $slot = 1 - $slot
                 if ($first) { Start-Sleep -Milliseconds 500; if (-not $server.HasExited) { Start-Process "http://127.0.0.1:$Port" } }
-            } else { Write-Host 'Build gagal. Studio tetap menampilkan versi terakhir.' -ForegroundColor Yellow }
+            } else { Write-Host 'That did not work. Fix it and save; until then the studio keeps the last working version.' -ForegroundColor Yellow }
         }
-        if ($server -and $server.HasExited) { throw "Studio berhenti (kode $($server.ExitCode))." }
+        if ($server -and $server.HasExited) { throw "The studio stopped (code $($server.ExitCode))." }
         Start-Sleep -Milliseconds 400
     }
 } finally {

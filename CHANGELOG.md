@@ -2,7 +2,7 @@
 
 What each version of hemo added, changed or fixed.
 
-## Unreleased
+## 0.2.0 - 2027-01-01
 
 ### New
 
@@ -11,8 +11,13 @@ What each version of hemo added, changed or fixed.
 
 ### Changed
 
-- README, guides and contribution pages are in English.
+- The studio, README, guides and contribution pages are in English.
 - hemo is no longer published as a Docker image. The `Dockerfile` stays, so you can build it yourself.
+
+### Fixed
+
+- Saving a broken picture or subtitle file no longer closes the studio on Windows. It keeps the last
+  working version until the file is fixed.
 
 ## 0.1.0 - 2027-01-01
 
