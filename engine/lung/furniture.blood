@@ -114,12 +114,12 @@ pub fn lamp(at: Spot, h: f32, shade: Color) -> Vec<Thing> {
     ]
 }
 
-/// A plant in a pot, `h` high.
-pub fn plant(at: Spot, h: f32, pot: Color, leaves: Color) -> Vec<Thing> {
+/// A plant in a pot, `h` high. One that is carried needs a `seed`, like a `tree`.
+pub fn plant(at: Spot, h: f32, pot: Color, leaves: Color, seed: Option<u32> = .None) -> Vec<Thing> {
     [
         Thing.post(at, h * 0.13, h * 0.18, h * 0.32, pot)
         Thing.post(spot(at.x, at.y + h * 0.32, at.z), h * 0.03, h * 0.03, h * 0.2, hex(0x7a5236))
-        Thing.ball(spot(at.x, at.y + h * 0.72, at.z), h * 0.28, leaves).of(.Leaves)
+        Thing { seed, stuff: .Leaves, ..Thing.ball(spot(at.x, at.y + h * 0.72, at.z), h * 0.28, leaves) }
     ]
 }
 

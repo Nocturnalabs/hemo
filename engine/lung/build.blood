@@ -14,10 +14,11 @@ pub fn Thing.car(at: Spot, h: f32, turn: f32, rolled: f32, color: Color) -> Thin
 pub fn Thing.cliff(at: Spot, w: f32, h: f32, d: f32, turn: f32, rock: Color, top: Color) -> Thing { Thing { at, size: h, form: .Cliff { rock, top, w, d, turn } } }
 
 /// The trunk and the leaves of a tree `h` high. Add them to the other things.
-pub fn tree(at: Spot, h: f32, leaves: Color) -> Vec<Thing> {
+/// One that moves needs a `seed`, or its leaves change on the way.
+pub fn tree(at: Spot, h: f32, leaves: Color, seed: Option<u32> = .None) -> Vec<Thing> {
     [
         Thing.post(at, h * 0.06, h * 0.042, h * 0.62, hex(0x8a5a3c)).of(.Bark)
-        Thing.ball(spot(at.x, at.y + h * 0.72, at.z), h * 0.29, leaves).of(.Leaves)
+        Thing { seed, stuff: .Leaves, ..Thing.ball(spot(at.x, at.y + h * 0.72, at.z), h * 0.29, leaves) }
     ]
 }
 
@@ -254,7 +255,7 @@ priv struct Facet { a: Spot, b: Spot, c: Spot, n: Spot }
 priv fn cliff(mut f: Frame, v: View, t: Thing, rock: Color, top: Color, w: f32, d: f32, turn: f32) {
     let eye = eye_of(v)
     let way = wheel(turn)
-    let seed = (std.f32.abs(t.at.x * 37.0 + t.at.z * 91.0 + w * 13.0)).to_i32() % 3000
+    let seed = shape_seed(t, t.at.x * 37.0 + t.at.z * 91.0 + w * 13.0)
     let around: u32 = 11
     let rings: Vec<Vec<Spot>> = []
     for (j, high, size) in [(0u32, 0.0f32, 1.0f32), (1, 0.38, 0.92), (2, 0.72, 0.87), (3, 1.0, 0.82)] {

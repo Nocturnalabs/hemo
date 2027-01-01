@@ -31,6 +31,7 @@ priv fn eye_of(v: View) -> Spot {
 priv struct Bit { corners: Vec<Pt>, tone: u64 }
 
 /// The same number from 0 to 1 for the same place.
+@overflow(wrap)
 priv fn chance(i: i32, j: i32, k: u32) -> f32 { random((((i + 4096) * 8191 + j + 4096).to_u32() % 60000000) * 31 + k) }
 
 priv fn tone_of(x: f32) -> u64 { if x < 0.3 { 0 } else if x < 0.72 { 1 } else { 2 } }

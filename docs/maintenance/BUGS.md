@@ -114,14 +114,14 @@ Statuses: DUGAAN (suspected), TERBUKA (open), DIPERBAIKI (fixed), TERTAHAN (bloc
 - Ditemukan / Diperbaiki di versi: 0.8.0 / 0.8.1
 
 ### BUG-012: Trees and cliffs change their shape while they move
-- Status: TERBUKA
+- Status: DIPERBAIKI
 - Keparahan: P2
 - Lokasi: `engine/lung/world.blood` (`leaves`), `engine/lung/build.blood` (`cliff`)
 - Pemicu: A tree, a plant or a cliff whose `at` changes from frame to frame, such as a plant that someone carries. A moving camera is fine.
 - Aktual / Diharapkan: Another shape every few centimeters, which flickers / The same shape on the way.
 - Akar masalah: The shape comes from the place. Moved by 0.03 together with the camera, a tree changed 3899 color values in a picture of 200 by 200, and a cliff 7953.
-- Perbaikan dan bukti uji: - Needs a decision: a shape from size and color would change every film with trees, First Beat included. A `seed` that can be set, as `Thing.puff` has, would leave old films alone.
-- Ditemukan / Diperbaiki di versi: 0.8.0 / -
+- Perbaikan dan bukti uji: `Thing.seeded`, and a `seed` for `tree` and `plant`, give a shape that stays. Without one, the shape still comes from the place, so old films look the same; a shape from size and color would have changed First Beat. Test "leaves and rocks with a seed keep their shape while they move" fails when the seed is ignored.
+- Ditemukan / Diperbaiki di versi: 0.8.0 / 0.9.0
 
 ### BUG-013: The long shadow of someone who jumps stays at their feet
 - Status: TERBUKA
@@ -134,11 +134,11 @@ Statuses: DUGAAN (suspected), TERBUKA (open), DIPERBAIKI (fixed), TERTAHAN (bloc
 - Ditemukan / Diperbaiki di versi: 0.8.0 / -
 
 ### BUG-014: Patterns stop the export very far from the middle of the world
-- Status: TERBUKA
+- Status: DIPERBAIKI
 - Keparahan: P3
 - Lokasi: `engine/lung/stuff.blood:34` (`chance`)
 - Pemicu: Grass, bricks or another material more than about 100 km to the right (`x` of 200000).
 - Aktual / Diharapkan: The program ends with `integer_overflow` / The pattern goes on.
 - Akar masalah: `(i + 4096) * 8191` is too big for its type.
-- Perbaikan dan bukti uji: -
-- Ditemukan / Diperbaiki di versi: 0.8.0 / -
+- Perbaikan dan bukti uji: `chance` wraps around, like `random`. Nearer patterns are as before. Test "patterns go on very far from the middle of the world" fails on 0.8.1.
+- Ditemukan / Diperbaiki di versi: 0.8.0 / 0.9.0

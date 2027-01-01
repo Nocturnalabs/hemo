@@ -232,3 +232,50 @@ test "books fill a shelf of any width" {
         assert right > w / 2.0 - 0.45 && right < w / 2.0
     }
 }
+
+/// A tree, a plant and a cliff at `x`, with a camera that goes along.
+@derive(Copy)
+priv struct Grove { x: f32, seed: Option<u32>, kind: u32 }
+
+impl Film for Grove {
+    fn reel(film: Grove) -> Reel { Reel { w: 120, h: 120, frames: 1 } }
+    fn draw(film: Grove, mut f: Frame) {
+        f.canvas.clear(hex(0xffffff))
+        let (at, green) = (spot(film.x, 0.0, 0.0), hex(0x4a9a5a))
+        let rock = Thing.cliff(at, 3.0, 2.0, 2.0, 0.0, hex(0x907060), green)
+        let things: Vec<Thing> = match film.kind {
+            0 => tree(at, 2.6, green, film.seed)
+            1 => plant(at, 2.0, hex(0xc06a40), green, film.seed)
+            _ => [rock.seeded(film.seed ?? 0)]
+        }
+        f.world(View { at: spot(film.x, 1.2, 0.0), yaw: 20.0, tall: 4.0 }, things)
+    }
+}
+
+/// How many color values are clearly different in two pictures.
+priv fn unlike(a: Grove, b: Grove, voice: Voice, album: Shared<Album>) -> u32 needs { std.sys.Fs } fails { RenderError } {
+    let (p, q) = (render_frame(a, a.reel(), voice, album, 0, 1)?, render_frame(b, b.reel(), voice, album, 0, 1)?)
+    let count = 0u32
+    for i in 0..p.len() { if (p[i].to_i32() - q[i].to_i32()).abs() > 30 { count += 1 } }
+    count
+}
+
+test "leaves and rocks with a seed keep their shape while they move" {
+    provide { std.sys.Host } {
+        let voice = Voice.load()?
+        let album = Shared.new(Album.new())
+        defer Shared.release(move album)
+        for kind in 0..3u32 {
+            let start = Grove { x: 1.0, seed: .Some(3), kind }
+            for x in [1.03f32, 1.06, 2.0] { assert unlike(start, Grove { x, ..start }, voice, album)? < 30 }
+            // Another seed is another shape, also a very large one.
+            assert unlike(start, Grove { seed: .Some(4_294_967_295), ..start }, voice, album)? > 200
+        }
+    }
+}
+
+test "patterns go on very far from the middle of the world" {
+    for i in [300_000i32, 600_000, 200_000_000, -600_000] { let x = chance(i, 7, 0); assert x >= 0.0 && x < 1.0 }
+    // Nearer ones are as they always were.
+    assert std.f32.abs(chance(0, 0, 0) - 0.063251615) < 0.000001 && std.f32.abs(chance(-9000, 1, 0) - 0.07306296) < 0.000001
+}

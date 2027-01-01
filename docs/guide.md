@@ -286,7 +286,7 @@ f.world(v, [
 - **Space:** `x` goes right, `y` up and `z` toward the camera at `yaw` 0. Think in meters.
 - **Camera:** it looks at `at` from `away` meters, tilted down by `pitch`, and shows `tall` meters from top to bottom. For several aspect ratios, make `tall` bigger when the picture is narrow.
 - **Things:** `person`, `ball`, `block` and `post`, which is also a cone when its top is 0. Near ones cover far ones, and all cast a shadow away from `sun`. In `Act`, `turn` is now a direction in the world, and `walked`, `jump` and `seat` are in meters.
-- **Bigger things:** `house`, `car` and `cliff`, whose sizes are in meters too. `hemo.tree(at, height, color)` returns a trunk and its leaves, so add it with `things.append_move(...)`. Give a car the meters it has driven as `rolled`, and its wheels turn.
+- **Bigger things:** `house`, `car` and `cliff`, whose sizes are in meters too. `hemo.tree(at, height, color)` returns a trunk and its leaves, so add it with `things.append_move(...)`. Give a car the meters it has driven as `rolled`, and its wheels turn. Leaves and cliffs get their shape from their place. For one that moves, set a seed, as in `hemo.Thing.cliff(...).seeded(3)` or `hemo.tree(at, height, color, .Some(3))`, and it keeps its shape.
 - **Materials:** `hemo.Thing.block(...).of(.Brick)` makes a thing of `.Brick`, `.Stone`, `.Planks`, `.Tiles`, `.Bark`, `.Checks` or `.Stripes`, and `.Leaves` turns a ball into the crown of a tree.
 - **Ground and sky:** `f.field(v, .Grass, color)` covers the ground up to the horizon. `f.floor` lays a path of `.Stone`, `.Planks` or `.Dirt`, and `f.sheet` lays plain flat shapes. `f.horizon`, `f.toward` and `f.bearing` place the sky and the hills, so that they pass by as the camera turns.
 

@@ -25,10 +25,23 @@ pub enum Form {
 
 /// One thing in a world. `at` is the middle of its bottom, or of a whole ball.
 @derive(Copy)
-pub struct Thing { pub at: Spot, pub size: f32, pub form: Form, pub stuff: Stuff = Stuff.Plain }
+pub struct Thing {
+    pub at: Spot
+    pub size: f32
+    pub form: Form
+    pub stuff: Stuff = Stuff.Plain
+    /// Which shape leaves and cliffs have. Without one it comes from their place, so set it for those that move.
+    pub seed: Option<u32> = .None
+}
 
 /// The same thing made of something else: `hemo.Thing.block(...).of(.Brick)`.
 pub fn Thing.of(t: Thing, stuff: Stuff) -> Thing { Thing { stuff, ..t } }
+
+/// The same thing with a shape of its own that it keeps while it moves: `hemo.Thing.cliff(...).seeded(3)`.
+pub fn Thing.seeded(t: Thing, seed: u32) -> Thing { Thing { seed: .Some(seed), ..t } }
+
+/// A number for the shape of a thing: its seed, or one that was made from its `place`.
+priv fn shape_seed(t: Thing, place: f32) -> i32 { if t.seed is .Some(n) { (n % 3000).to_i32() } else { std.f32.abs(place).to_i32() % 3000 } }
 
 /// Someone `height` tall who stands at `at`.
 pub fn Thing.person(at: Spot, height: f32, who: Actor, act: Act) -> Thing { Thing { at, size: height, form: .Person { who, act } } }
@@ -297,7 +310,7 @@ priv fn ball(mut f: Frame, v: View, t: Thing, color: Color) {
 /// A crown of leaves: bunches around the middle that turn with the world, and small leaves on them.
 priv fn leaves(mut f: Frame, v: View, t: Thing, color: Color, s: Seen) {
     let r = t.size * s.scale
-    let seed = (std.f32.abs(t.at.x * 53.0 + t.at.z * 17.0)).to_i32() % 3000
+    let seed = shape_seed(t, t.at.x * 53.0 + t.at.z * 17.0)
     let bunches: Vec<Path> = [oval(s.x, s.y, r * 0.8, r * 0.8)]
     let small: Vec<Path> = [Path.new(), Path.new()]
     for i in 0..60i32 {

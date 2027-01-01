@@ -141,7 +141,9 @@ f.world(v, [hemo.Thing.person(at, 1.7, who, act), hemo.Thing.ball(at, r, color),
 ```
 
 More things: `hemo.Thing.house(at, w, h, d, turn, wall, roof)`, `hemo.Thing.car(at, h, turn, rolled, color)`,
-`hemo.Thing.cliff(at, w, h, d, turn, rock, top)`, and `things.append_move(hemo.tree(at, h, color))`. Materials:
+`hemo.Thing.cliff(at, w, h, d, turn, rock, top)`, and `things.append_move(hemo.tree(at, h, color))`.
+A tree, plant or cliff that moves flickers without a seed: `hemo.tree(at, h, color, .Some(3))`,
+`hemo.plant(at, h, pot, leaves, .Some(3))`, `hemo.Thing.cliff(...).seeded(3)`. Materials:
 `thing.of(.Brick)`, Stone, Planks, Tiles, Bark (posts), Leaves (balls). Ground: `f.field(v, .Grass, color)` up to
 the horizon, `f.floor(v, corners, .Stone, color)` for paths (no dents in the shape). `films/side-street` uses all.
 
