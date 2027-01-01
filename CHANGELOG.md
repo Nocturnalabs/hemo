@@ -2,11 +2,19 @@
 
 What each version of hemo added, changed or fixed.
 
-## Unreleased
+## 0.6.1 - 2027-01-02
 
 ### Changed
 
 - Films render in about two thirds of the time, and every picture stays exactly the same. Shapes are blended eight pixels at a time, empty space around them is skipped, frames are shared out evenly between threads, and the next frames are drawn while FFmpeg takes the last ones.
+
+### Fixed
+
+- An export no longer overwrites a picture, clip, sound or other file that the film itself uses. It stops and asks for another name (BUG-001).
+- Screen recordings and other clips whose picture rarely changes show the right picture, and a clip whose sound is longer than its pictures no longer stops the export. Parts of clips in `out/.clips` are read again once (BUG-002).
+- `--still` without `-o` writes `out/film.png` and no longer replaces `out/film.mp4` (BUG-003).
+- WebVTT subtitles with word times, signs such as `&amp;`, or tabs are read correctly (BUG-004).
+- The studio no longer gets stuck when it loops a scene that begins before the film or between two frames (BUG-005).
 
 ## 0.6.0 - 2027-01-02
 

@@ -1,0 +1,84 @@
+# Bugs
+
+Every bug found in a maintenance cycle. IDs are permanent, and entries are never removed; only their status changes.
+Statuses: DUGAAN (suspected), TERBUKA (open), DIPERBAIKI (fixed), TERTAHAN (blocked), BUKAN BUG (not a bug).
+
+### BUG-001: An export could overwrite the film's own clip
+- Status: DIPERBAIKI
+- Keparahan: P0
+- Lokasi: `engine/vein/cli.blood` (`make_one`)
+- Pemicu: `-o` names a file that the film uses, such as `-o films/promo/assets/shop.mp4`.
+- Aktual / Diharapkan: The source video was replaced, with exit code 0 / The export refuses and leaves the file alone.
+- Akar masalah: Nothing compared the output with the film's files. FFmpeg only notices this for its own inputs.
+- Perbaikan dan bukti uji: `same_file` compares file identities, so other spellings and links count too. Covers listed files, `--audio` and `--data`. Test "an export never replaces one of the film's own files"; also tried by hand with a clip and a different letter case.
+- Ditemukan / Diperbaiki di versi: 0.6.0 / 0.6.1
+
+### BUG-002: Clips with few pictures showed the wrong one or stopped the export
+- Status: DIPERBAIKI
+- Keparahan: P1
+- Lokasi: `engine/skin/clip.blood` (`cut_args`, `cut_clips`, `load_shots`)
+- Pemicu: A screen recording whose picture stays the same for over a second around a 10-second mark, or a file whose sound outlasts its pictures into another 10 seconds.
+- Aktual / Diharapkan: A later picture showed too early, or the export failed with "cannot read the video" / The picture that is on screen at that time, then the last one.
+- Akar masalah: Each block was read from one second before its start, which is too late to see an older picture. An empty block had nothing to fall back to.
+- Perbaikan dan bukti uji: Reading starts at the key picture before the block, and an empty block falls back to the one before it. Test "a clip whose picture rarely changes, or ends before its sound, shows the right picture" fails on 0.6.0. Blocks cut from steady MP4, WebM, TS and MOV files are byte-identical to before.
+- Ditemukan / Diperbaiki di versi: 0.6.0 / 0.6.1
+
+### BUG-003: `--still` without `-o` replaced the film's MP4 with a PNG
+- Status: DIPERBAIKI
+- Keparahan: P2
+- Lokasi: `engine/vein/cli.blood` (`Options`)
+- Pemicu: Export a film without `-o`, then run it with `--still 10`.
+- Aktual / Diharapkan: `out/film.mp4` became a PNG / The still goes to `out/film.png`.
+- Akar masalah: One default name served both kinds of output.
+- Perbaikan dan bukti uji: `out_file` picks the default by kind. Test "a still does not land on the film's MP4"; also tried by hand.
+- Ditemukan / Diperbaiki di versi: 0.6.0 / 0.6.1
+
+### BUG-004: WebVTT word times, escaped signs and tabs were not understood
+- Status: DIPERBAIKI
+- Keparahan: P2
+- Lokasi: `engine/voice/caption.blood` (`untag`, `read_cues`)
+- Pemicu: Automatic captions with `<00:00:02.480>` or `&amp;` in the words, or a tab next to `-->`.
+- Aktual / Diharapkan: The times and `&amp;` were shown as text, and a tab made the file unreadable / Clean words, and tabs accepted.
+- Akar masalah: The reader knew only tags that start with a letter, and split timings at spaces only.
+- Perbaikan dan bukti uji: Test "WebVTT with word times, escaped signs and tabs" fails on 0.6.0. SRT has no escapes and is left as it is.
+- Ditemukan / Diperbaiki di versi: 0.6.0 / 0.6.1
+
+### BUG-005: The studio got stuck on scenes that begin before the film or between two frames
+- Status: DIPERBAIKI
+- Keparahan: P2
+- Lokasi: `engine/eye/page.blood` (`range`)
+- Pemicu: Click a scene that starts at frame -10 or 45.5 and let it loop.
+- Aktual / Diharapkan: The page asked for frames `-10` and `45.5`, which do not exist, and playback stopped for good / The scene loops over its whole frames.
+- Akar masalah: The scene's own start and length were used as frame numbers.
+- Perbaikan dan bukti uji: `range` rounds to whole frames inside the film. Tried in a browser: the two scenes loop over 0 to 29 and 46 to 59. The page has no automatic tests.
+- Ditemukan / Diperbaiki di versi: 0.6.0 / 0.6.1
+
+### BUG-006: A clip that starts a few hundred-thousandths of a second in stops the export
+- Status: TERBUKA
+- Keparahan: P3
+- Lokasi: `engine/voice/sound.blood:170`
+- Pemicu: A sound or clip whose first needed sample is above 0 but below 0.0001 s.
+- Aktual / Diharapkan: The time is written as `2.08e-5`, which FFmpeg refuses / The export continues.
+- Akar masalah: Small numbers print in scientific notation. Shown with FFmpeg and the number's text separately, not yet with a whole film.
+- Perbaikan dan bukti uji: -
+- Ditemukan / Diperbaiki di versi: 0.6.0 / -
+
+### BUG-007: The studio refuses every request on port 80
+- Status: TERBUKA
+- Keparahan: P3
+- Lokasi: `engine/eye/studio.blood:54`
+- Pemicu: `--studio --port 80`
+- Aktual / Diharapkan: "forbidden", because clients leave `:80` out of the host / The studio opens.
+- Akar masalah: `is_local` always expects a port.
+- Perbaikan dan bukti uji: -
+- Ditemukan / Diperbaiki di versi: 0.6.0 / -
+
+### BUG-008: A film that is too large gets a misleading message
+- Status: TERBUKA
+- Keparahan: P3
+- Lokasi: `engine/vein/cli.blood` (the message for `BadReel`)
+- Pemicu: `--ratio 10:1` for a 1920x1080 film, or any film over 7680 by 4320.
+- Aktual / Diharapkan: "the reel needs even sides, at least one frame, and 1 to 240 fps" / A message that names the size limit.
+- Akar masalah: `Reel.check` also limits the size, but the message does not say so.
+- Perbaikan dan bukti uji: -
+- Ditemukan / Diperbaiki di versi: 0.6.0 / -
