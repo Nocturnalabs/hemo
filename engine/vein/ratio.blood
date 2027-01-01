@@ -1,0 +1,71 @@
+/// Vein: one film in several shapes. Every shape keeps the length of the film's shorter side, so that
+/// letters and lines stay as big as they were designed.
+namespace hemo
+
+/// Not an aspect ratio.
+priv struct BadRatio { text: str }
+
+/// The film's reel in every ratio of a list such as `16:9,1:1`, or just its own for an empty list.
+priv fn read_ratios(r: Reel, list: str) -> Vec<Reel> fails { BadRatio } {
+    if list.trim().is_empty() { return [r] }
+    let all: Vec<Reel> = []
+    for item in list.split(",") {
+        let text = item.trim()
+        let sides = text.split(if text.contains(":") { ":" } else { "x" })
+        if sides.len() != 2 { fail BadRatio { text: "$text" } }
+        let w = std.num.parse_u64(sides[0]) catch { _ => 0 }
+        let h = std.num.parse_u64(sides[1]) catch { _ => 0 }
+        // Nothing is ten times as long as it is wide, and larger numbers are a size by mistake.
+        if w == 0 || h == 0 || w > 100 || h > 100 || w > h * 10 || h > w * 10 { fail BadRatio { text: "$text" } }
+        let sized = in_ratio(r, w.to_u32(), h.to_u32())
+        if !all.contains(sized) { all.push(sized) }
+    }
+    all
+}
+
+/// `r` with the sides `w` to `h`. Sides of a video must be even.
+priv fn in_ratio(r: Reel, w: u32, h: u32) -> Reel {
+    // A film that has the ratio already keeps its exact size.
+    if r.w * h == r.h * w { return r }
+    let short = std.num.min(r.w, r.h)
+    let (a, b) = if w >= h { (w, h) } else { (h, w) }
+    let long = (short * a + b) / (b * 2) * 2
+    let sized = r
+    sized.w = if w >= h { long } else { short }
+    sized.h = if w >= h { short } else { long }
+    sized
+}
+
+/// The sizes that the studio offers: the film's own, then the usual ones.
+priv fn studio_sizes(r: Reel) -> Vec<Reel> {
+    let all = [r]
+    for (w, h) in [(16u32, 9u32), (1, 1), (4, 5), (9, 16)] {
+        let sized = in_ratio(r, w, h)
+        if !all.contains(sized) && (try sized.check()) is .Ok(_) { all.push(sized) }
+    }
+    all
+}
+
+/// The ratio of a reel in its smallest whole numbers, such as `16:9`.
+priv fn ratio_name(r: Reel, between: str) -> str {
+    for (w, h) in [(16u32, 9u32), (9, 16), (1, 1), (4, 5), (5, 4), (4, 3), (3, 4), (21, 9), (2, 3), (3, 2)] {
+        // Rounding to even sides may miss the ratio by a pixel or two.
+        let sized = in_ratio(r, w, h)
+        if sized.w == r.w && sized.h == r.h { return "$w$between$h" }
+    }
+    let a = r.w
+    let b = r.h
+    while b > 0 {
+        let rest = a % b
+        a = b
+        b = rest
+    }
+    "${r.w / a}$between${r.h / a}"
+}
+
+/// The file for one of `count` sizes: `{ratio}` in `out` becomes `9x16`, and without it several sizes
+/// get `-9x16` before the ending.
+priv fn ratio_file(out: str, r: Reel, count: u64) -> str {
+    let pattern = if count > 1 && !out.contains("{ratio}") { mark_name(out, "{ratio}") } else { out.clone() }
+    pattern.replace("{ratio}", ratio_name(r, "x"))
+}

@@ -15,6 +15,8 @@ pub struct Options {
     data: str
     @cli.Command(help: "Use only this entry of the --data list, counted from 1")
     pick: Option<u64>
+    @cli.Command(help: "Aspect ratios to export, such as 9:16 or 16:9,1:1,9:16; the film's own by default", default: "")
+    ratio: str
     @cli.Command(help: "Open the film in the studio instead of exporting it")
     studio: bool
     @cli.Command(help: "Port for the studio", default: "4477")
@@ -30,23 +32,42 @@ pub fn run<F: Film + std.Shareable>(film: F) -> u8
     make(film, o, o.out)
 }
 
-/// Exports `film` to `out`, or opens it in the studio, and returns the exit code.
+/// Exports `film` once for every aspect ratio asked for, or opens the first one in the studio.
 priv fn make<F: Film + std.Shareable>(film: F, o: Options, out: str) -> u8
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.tasks.Tasks }
+{
+    let sizes = read_ratios(film.reel(), o.ratio) catch { BadRatio { text } => return complain("'$text' is not an aspect ratio; write two whole numbers, such as 9:16") }
+    if o.studio { return make_one(film, sizes[0], o, out) }
+    for r in sizes {
+        let name = ratio_file(out, r, sizes.len())
+        if sizes.len() > 1 { std.sys.Stdio.eprintln("hemo: ${ratio_name(r, ":")} at ${r.w}x${r.h}") }
+        let code = make_one(film, r, o, name)
+        if code != 0 { return code }
+    }
+    0
+}
+
+/// Exports `film` at the size `r` to `out`, or opens it in the studio, and returns the exit code.
+priv fn make_one<F: Film + std.Shareable>(film: F, r: Reel, o: Options, out: str) -> u8
     needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.tasks.Tasks }
 {
     try {
         let voice = Voice.load()?
         let files = Album.load(film.pictures(), film.captions())?
-        film.reel().check()?
-        files.load_clips(film.clips(), film.reel())?
+        r.check()?
+        files.load_clips(film.clips(), r)?
         files.load_sounds(film.sounds())?
         files.load_voices(film.voices())?
         let album = Shared.new(move files)
         defer Shared.release(move album)
         if o.studio {
-            let heard = prepare_clips(film, voice, album, 0, film.reel().frames)?
-            let sound = mix_sound(album, film.reel(), heard, o.audio, "out/.clips/studio-${o.port}.wav")?
-            studio(film, voice, album, sound, o.port) catch {
+            let heard = prepare_clips(film, r, voice, album, 0, r.frames)?
+            // Another shape may show other parts of a clip.
+            if film.clips().len() > 0 {
+                for other in studio_sizes(r) { if other != r { let _ = prepare_clips(film, other, voice, album, 0, r.frames)? } }
+            }
+            let sound = mix_sound(album, r, heard, o.audio, "out/.clips/studio-${o.port}.wav")?
+            studio(film, r, voice, album, sound, o.port) catch {
                 std.sys.IoError { .. } => return complain("the studio could not start; port ${o.port} may be in use")
                 _ => ?
             }
@@ -56,9 +77,9 @@ priv fn make<F: Film + std.Shareable>(film: F, o: Options, out: str) -> u8
         let dir = std.path.parent(out) ?? ""
         if !dir.is_empty() { std.sys.Fs.make_dir_all(dir)? }
         if o.still is .Some(n) {
-            std.sys.Fs.write(out, render_still(film, voice, album, n, o.blur)?)?
+            std.sys.Fs.write(out, render_still(film, r, voice, album, n, o.blur)?)?
         } else {
-            render_video(film, voice, album, out, o.audio, o.blur)?
+            render_video(film, r, voice, album, out, o.audio, o.blur)?
         }
         std.sys.Stdio.eprintln("hemo: wrote $out in ${timer.elapsed_ms()} ms")
         0
@@ -72,7 +93,7 @@ priv fn make<F: Film + std.Shareable>(film: F, o: Options, out: str) -> u8
         RenderError.BadCaptions { name, line } => complain(if line > 0 { "'$name' has a timing that cannot be read on line $line" } else { "'$name' has no subtitles; save it as SRT or WebVTT in UTF-8" })
         RenderError.BadClip { name } => complain("cannot read the video '$name'; if it plays elsewhere, delete out/.clips and try again")
         RenderError.BadSound { name } => complain("cannot read the sound '$name'")
-        RenderError.UnlistedFile { name } => complain("'$name' is used but not listed in the film's pictures(), captions(), clips() or sounds()")
+        RenderError.UnlistedFile { name } => complain("'$name' is used but not listed in the film's pictures(), captions(), clips(), sounds() or voices()")
         image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit { .. } => complain("the PNG could not be encoded")
     }
 }

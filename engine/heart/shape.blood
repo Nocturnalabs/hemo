@@ -1,0 +1,31 @@
+/// Heart: the shape of the picture, for films that come in several aspect ratios.
+namespace hemo
+
+@derive(Copy, Eq, Show)
+pub enum Shape {
+    /// 16:9, 4:3 and wider.
+    Wide
+    /// 1:1, 4:5 and 5:4.
+    Square
+    /// 9:16, 3:4 and taller.
+    Tall
+}
+
+/// What kind of picture this is, for choosing a layout.
+pub fn Frame.shape(f: Frame) -> Shape {
+    if f.w >= f.h * 1.3 { .Wide } else if f.h >= f.w * 1.3 { .Tall } else { .Square }
+}
+
+/// Draws `body` on a stage of `w` by `h` that is scaled to fit in the middle of any picture. Inside it,
+/// `f.w` and `f.h` are the stage's. What was drawn before shows around it.
+pub fn Frame.stage(mut f: Frame, w: f32, h: f32, body: (mut Frame) -> ()) {
+    let (outer_w, outer_h) = (f.w, f.h)
+    let scale = std.f32.min(outer_w / w, outer_h / h)
+    f.group(Pose { x: (outer_w - w * scale) / 2.0, y: (outer_h - h * scale) / 2.0, scale }) { mut g =>
+        g.w = w
+        g.h = h
+        body(mut g)
+        g.w = outer_w
+        g.h = outer_h
+    }
+}

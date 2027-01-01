@@ -53,6 +53,7 @@ label{color:var(--ash);display:flex;gap:6px;align-items:center}
 <button id="loop" aria-pressed="true" title="L">Loop</button>
 <div id="clock"></div>
 <div class="right">
+<label>Ratio <select id="ratio"></select></label>
 <label>Resolution <select id="quality"><option value="1">Full</option><option value="2">1/2</option><option value="4">1/4</option></select></label>
 <button id="save">Save PNG</button>
 </div>
@@ -65,13 +66,14 @@ label{color:var(--ash);display:flex;gap:6px;align-items:center}
 const $ = id => document.getElementById(id)
 const view = $('view'), paint = view.getContext('2d', {alpha: false})
 const BUDGET = 400e6, LANES = 5
-let film = null, at = 0, playing = false, loop = true, scene = -1, quality = 1
+let film = null, at = 0, playing = false, loop = true, scene = -1, quality = 1, ratio = 0
 let cache = new Map(), busy = new Map(), epoch = 0, last = 0, carry = 0, shown = -1, sound = null, dirty = true
 
 const range = () => scene < 0 ? [0, film.frames - 1]
   : [film.scenes[scene].from, Math.min(film.frames, film.scenes[scene].from + film.scenes[scene].len) - 1]
 const say = (text, bad) => { $('state').textContent = text; $('state').className = bad ? 'bad' : '' }
-const size = () => [Math.max(1, Math.floor(film.w / quality)), Math.max(1, Math.floor(film.h / quality))]
+const full = () => film.sizes[ratio]
+const size = () => [Math.max(1, Math.floor(full().w / quality)), Math.max(1, Math.floor(full().h / quality))]
 
 function forget() {
   epoch++
@@ -106,7 +108,7 @@ async function load(n) {
   const mine = epoch, stop = new AbortController(), [w, h] = size()
   busy.set(n, stop)
   try {
-    const r = await fetch(`/frame/${n}/${quality}`, {signal: stop.signal})
+    const r = await fetch(`/frame/${n}/${quality}/${ratio}`, {signal: stop.signal})
     if (!r.ok) throw new Error(r.status)
     const data = new ImageData(new Uint8ClampedArray(await r.arrayBuffer()), w, h)
     if (mine !== epoch) return
@@ -185,8 +187,11 @@ function tick(now) {
   for (const n of cache.keys()) g.fillRect(n, 0, 1, 1)
 }
 
+const describe = () => $('spec').textContent = `${full().w}×${full().h} · ${film.fps} fps · ${(film.frames / film.fps).toFixed(1)} s`
+
 function build() {
-  $('spec').textContent = `${film.w}×${film.h} · ${film.fps} fps · ${(film.frames / film.fps).toFixed(1)} s`
+  describe()
+  $('ratio').replaceChildren(...film.sizes.map((s, i) => new Option(s.name + (i ? '' : ' (film)'), i, i === ratio, i === ratio)))
   $('track').setAttribute('aria-valuemax', film.frames - 1)
   const secs = film.frames / film.fps, step = [.5, 1, 2, 5, 10, 30, 60, 300].find(s => secs / s <= 12) || 600
   $('ruler').replaceChildren(...Array.from({length: Math.ceil(secs / step)}, (_, i) => {
@@ -218,7 +223,9 @@ async function connect() {
     const next = await r.json()
     if (!film || next.build !== film.build) {
       const again = film !== null
-      film = next; scene = -1; at = Math.min(at, film.frames - 1)
+      // A rebuilt film keeps the chosen ratio while it has one like it.
+      const kept = film ? next.sizes.findIndex(s => s.name === full().name) : 0
+      film = next; ratio = Math.max(0, kept); scene = -1; at = Math.min(at, film.frames - 1)
       forget(); build()
       if (sound) { sound.pause(); URL.revokeObjectURL(sound.src); sound = null }
       if (film.audio) {
@@ -241,6 +248,7 @@ $('back').onclick = () => { if (film) { setPlaying(false); seek(at - 1) } }
 $('next').onclick = () => { if (film) { setPlaying(false); seek(at + 1) } }
 $('loop').onclick = () => { loop = !loop; $('loop').setAttribute('aria-pressed', loop); if (film) fill() }
 $('quality').onchange = e => { quality = +e.target.value; if (film) { forget(); fill() } }
+$('ratio').onchange = e => { ratio = +e.target.value; if (film) { describe(); forget(); fill() } }
 $('save').onclick = () => view.toBlob(b => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `frame-${shown}.png`; a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)

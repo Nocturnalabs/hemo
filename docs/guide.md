@@ -20,7 +20,7 @@ Press Ctrl+C to stop.
 | Turn looping on or off | L |
 
 A thin red line on the timeline marks the frames that are ready. For a heavy film, lower the
-**Resolution**. Only this computer can open the studio.
+**Resolution**. The **Ratio** menu shows the film in [other shapes](#several-aspect-ratios). Only this computer can open the studio.
 
 Outside Windows, run `out/first-beat --studio` after building, and rebuild by hand.
 
@@ -38,6 +38,30 @@ out/first-beat.exe -o out/song.mp4 --audio song.mp3   # with audio
 The film decides the length: longer audio is cut, and shorter audio ends in silence.
 
 An existing output file is overwritten.
+
+## Several aspect ratios
+
+```sh
+out/small-talk.exe --ratio 9:16,1:1,4:5,16:9 -o out/small-talk.mp4
+```
+
+This makes `out/small-talk-9x16.mp4`, `out/small-talk-1x1.mp4` and so on. Put `{ratio}` in the name to
+choose the place yourself, as in `-o "out/{ratio}/promo.mp4"`. It also works with `--still` and `--data`.
+Every size keeps the length of the film's shorter side: 1920x1080 becomes 1080x1920, 1080x1080 or
+1080x1350. In the studio, pick one from the **Ratio** menu.
+
+hemo draws the film anew for each size instead of cropping it, so `draw` has to fit them all:
+
+- Place things by `f.w` and `f.h` rather than by fixed numbers.
+- Choose between layouts with `f.shape()`, which is `.Wide`, `.Square` or `.Tall`. Small Talk [moves its camera and title](../films/small-talk/film.blood) this way.
+- Or keep one fixed layout, and let `f.stage` fit it into the middle of any picture:
+
+```rust
+f.canvas.clear(hemo.hex(0x0b0710))        // fills the space around the stage
+f.stage(1280.0, 720.0) { mut s => slides(mut s) }
+```
+
+Among the example films, only Small Talk adapts so far.
 
 ## Many videos from one film
 

@@ -28,10 +28,10 @@ test "a clip's picture and sound change at the same moment" {
         files.load_clips(film.clips(), film.reel())?
         let album = Shared.new(move files)
         defer Shared.release(move album)
-        let heard = prepare_clips(film, voice, album, 0, 60)?
+        let heard = prepare_clips(film, film.reel(), voice, album, 0, 60)?
 
-        assert render_frame(film, voice, album, 29, 1)?[0] < 30
-        assert render_frame(film, voice, album, 30, 1)?[0] > 225
+        assert render_frame(film, film.reel(), voice, album, 29, 1)?[0] < 30
+        assert render_frame(film, film.reel(), voice, album, 30, 1)?[0] > 225
 
         let mixed = mix_sound(album, film.reel(), heard, "", "out/.clips/test.wav")?
         assert mixed == "out/.clips/test.wav"
@@ -71,7 +71,7 @@ test "a sound file starts with its scene, loops, and stops with it" {
         assert std.f64.abs(files.tracks[0].seconds - 1.0) < 0.001
         let album = Shared.new(move files)
         defer Shared.release(move album)
-        let mixed = mix_sound(album, film.reel(), prepare_clips(film, voice, album, 0, 60)?, "", "out/.clips/beep-mix.wav")?
+        let mixed = mix_sound(album, film.reel(), prepare_clips(film, film.reel(), voice, album, 0, 60)?, "", "out/.clips/beep-mix.wav")?
         let sound = std.sys.Fs.read(mixed)?
         // The scene runs from 0.5 s to 1.5 s. The tone in it runs from 0.75 s to 1.25 s.
         for (from, to, on) in [(0u64, 35900u64, false), (36300, 59700, true), (60300, 96000, false)] {
@@ -88,6 +88,61 @@ test "a sound that is not listed is reported" {
         let voice = Voice.load()?
         let album = Shared.new(Album.new())
         defer Shared.release(move album)
-        assert draw_at(SoundFilm { listed: false }, voice, album, 20.0, 1, []).lost == BEEP
+        assert draw_at(SoundFilm { listed: false }, SoundFilm { listed: false }.reel(), voice, album, 20.0, 1, []).lost == BEEP
+    }
+}
+
+/// The sizes for a list of ratios, as text, or what is wrong with it.
+priv fn sizes(r: Reel, list: str) -> str {
+    let out = ""
+    for s in read_ratios(r, list) catch { BadRatio { text } => return "bad $text" } { out = "$out ${s.w}x${s.h}" }
+    out
+}
+
+test "ratios keep the shorter side and make even sizes" {
+    let wide = Reel { w: 1920, h: 1080, frames: 7 }
+    assert sizes(wide, "") == " 1920x1080"
+    assert sizes(wide, "16:9, 1:1,4:5,9:16") == " 1920x1080 1080x1080 1080x1350 1080x1920"
+    assert sizes(Reel { w: 720, h: 1280 }, "16x9,9:16,32:18") == " 1280x720 720x1280"
+    assert sizes(Reel { w: 1000, h: 1000 }, "16:9") == " 1778x1000"
+    assert read_ratios(wide, "1:1")?[0].frames == 7
+    for text in ["9", "9:", "0:1", "a:b", "1080x1920", "1:2:3", "-1:1", "20:1", "1:1,"] { assert sizes(wide, text).starts_with("bad") }
+}
+
+test "each size gets a file of its own" {
+    let wide = Reel { w: 1280, h: 720 }
+    let tall = in_ratio(wide, 9, 16)
+    assert ratio_file("out/a.mp4", tall, 1) == "out/a.mp4"
+    assert ratio_file("out/a.mp4", tall, 2) == "out/a-9x16.mp4"
+    assert ratio_file("out/{ratio}/a.mp4", wide, 1) == "out/16x9/a.mp4"
+    assert ratio_name(in_ratio(Reel { w: 1000, h: 1000 }, 16, 9), ":") == "16:9"
+    assert ratio_name(Reel { w: 1000, h: 300 }, ":") == "10:3"
+}
+
+@derive(Copy)
+priv struct Shapes {}
+
+impl Film for Shapes {
+    fn reel(film: Shapes) -> Reel { Reel { w: 64, h: 32, frames: 1 } }
+    fn draw(film: Shapes, mut f: Frame) {
+        f.canvas.clear(match f.shape() { .Wide => Color { r: 1.0, g: 0.0, b: 0.0 }, .Square => Color { r: 0.0, g: 1.0, b: 0.0 }, .Tall => Color { r: 0.0, g: 0.0, b: 1.0 } })
+        f.stage(200.0, 100.0) { mut g => g.canvas.fill(Path.rect(0.0, 0.0, g.w, g.h, 0.0), .Solid(Color { r: 1.0, g: 1.0, b: 1.0 })) }
+    }
+}
+
+test "a film sees its shape, and a stage fits into the middle of it" {
+    provide { std.sys.Host } {
+        let voice = Voice.load()?
+        let album = Shared.new(Album.new())
+        defer Shared.release(move album)
+        let film = Shapes {}
+        let wide = render_frame(film, film.reel(), voice, album, 0, 1)?
+        assert wide.len() == 64 * 32 * 4 && wide[0] == 255 && wide[1] == 255
+        // In a square of 32 the stage is 16 tall, from row 8 to row 24.
+        let square = render_frame(film, in_ratio(film.reel(), 1, 1), voice, album, 0, 1)?
+        assert square.len() == 32 * 32 * 4
+        for (row, white) in [(0u64, false), (7, false), (8, true), (23, true), (24, false)] { assert (square[row * 32 * 4] == 255) == white && square[row * 32 * 4 + 1] == 255 }
+        let tall = render_frame(film, in_ratio(film.reel(), 9, 16), voice, album, 0, 1)?
+        assert tall[0] == 0 && tall[2] == 255
     }
 }

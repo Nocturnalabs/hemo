@@ -34,7 +34,7 @@ Code goes in, blood flows, MP4 comes out.
 | [`skin`](engine/skin) | Draws: shapes, color, photos and video clips |
 | [`voice`](engine/voice) | Speaks: text, subtitles and sound |
 | [`eye`](engine/eye) | Sees: a studio with a timeline |
-| [`vein`](engine/vein) | Carries: MP4, PNG and audio export |
+| [`vein`](engine/vein) | Carries: MP4, PNG and audio export, in any aspect ratio |
 
 ## First heartbeat
 
@@ -49,7 +49,7 @@ blood build first_beat.main -o out/first-beat.exe
 .\out\first-beat.exe -o out/first-beat.mp4
 ```
 
-Only have Docker? [Build it in a container](docs/guide.md#docker) instead.
+One film can come out [wide, square and tall](docs/guide.md#several-aspect-ratios) at once. Only have Docker? [Build it in a container](docs/guide.md#docker) instead.
 
 ## Recipe for a film
 
@@ -86,7 +86,7 @@ Save it as `films/hello/main.blood`, then copy `package.blood` from `films/first
 <td colspan="2" align="center"><a href="docs/small-talk.mp4"><img src="docs/small-talk.webp" width="300" alt="Small Talk: a drawn woman walks up to a man in a yellow beanie and waves, he jumps, and they talk with one word of subtitle at a time"></a></td>
 </tr>
 <tr>
-<td colspan="2" align="center"><b>Small Talk</b>, two characters whose mouths follow their voices<br><a href="films/small-talk/film.blood">code</a> · <a href="docs/small-talk.mp4">MP4 with sound</a></td>
+<td colspan="2" align="center"><b>Small Talk</b>, two characters whose mouths follow their voices, framed for 9:16, 4:5, 1:1 and 16:9<br><a href="films/small-talk/film.blood">code</a> · <a href="docs/small-talk.mp4">MP4 with sound</a></td>
 </tr>
 <tr>
 <td colspan="2"><a href="docs/night-shift.mp4"><img src="docs/night-shift.webp" alt="Night Shift: a lighthouse turns its light over a night sea, a buoy rings its bell, then the title appears, with subtitles"></a></td>

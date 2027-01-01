@@ -15,7 +15,7 @@ impl Film for TurnFilm {
 
 /// The green of the pixel at (x, y) in frame `now`: 0 in the red scene, 255 in the white one.
 priv fn green(film: TurnFilm, voice: Voice, album: Shared<Album>, now: f32, x: u64, y: u64) -> u8 {
-    draw_at(film, voice, album, now, 1, []).pixels[(y * 20 + x) * 4 + 1]
+    draw_at(film, film.reel(), voice, album, now, 1, []).pixels[(y * 20 + x) * 4 + 1]
 }
 
 /// Plays a clip, and a second later the same clip from another place, which fades in over 9 frames.
@@ -72,7 +72,7 @@ test "a scene without a backdrop does not keep the old scene below it" {
         let album = Shared.new(Album.new())
         defer Shared.release(move album)
         let film = TurnFilm { turn: .Fade, covers: false }
-        let red = draw_at(film, voice, album, 11.0, 1, []).pixels[0]
+        let red = draw_at(film, film.reel(), voice, album, 11.0, 1, []).pixels[0]
         assert red == 128
     }
 }
@@ -85,7 +85,7 @@ test "clips crossfade with their scenes and sound below them stays" {
         files.tracks.push(Track { name: "a.mp4", seconds: 20.0, loud: true, alone: false })
         let album = Shared.new(move files)
         defer Shared.release(move album)
-        let heard = draw_at(FadeFilm {}, voice, album, 31.0, 1, []).heard
+        let heard = draw_at(FadeFilm {}, FadeFilm {}.reel(), voice, album, 31.0, 1, []).heard
         assert heard.len() == 3
         assert heard[0].gain == 0.5
         assert std.f32.abs(heard[1].gain - 0.8) < 0.001
@@ -98,7 +98,7 @@ test "overlapping shapes in a faded group do not show through each other" {
         let voice = Voice.load()?
         let album = Shared.new(Album.new())
         defer Shared.release(move album)
-        let px = draw_at(GroupFilm {}, voice, album, 0.0, 1, []).pixels
+        let px = draw_at(GroupFilm {}, GroupFilm {}.reel(), voice, album, 0.0, 1, []).pixels
         // Black over red at half strength, on white: the red leaves no trace.
         assert px[(5 * 20 + 10) * 4] == 128
         assert px[0] == 255

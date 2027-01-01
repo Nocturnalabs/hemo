@@ -3,9 +3,10 @@ namespace hemo
 test "requests map to routes" {
     assert route_of("GET / HTTP/1.1") == .Page
     assert route_of("GET /film HTTP/1.1") == .Film
-    assert route_of("GET /frame/12/2 HTTP/1.1") == Route.Still { number: 12, shrink: 2 }
-    assert route_of("GET /frame/12/3 HTTP/1.1") == .Missing
-    assert route_of("GET /frame/-1/1 HTTP/1.1") == .Missing
+    assert route_of("GET /frame/12/2/3 HTTP/1.1") == Route.Still { number: 12, shrink: 2, size: 3 }
+    assert route_of("GET /frame/12/3/0 HTTP/1.1") == .Missing
+    assert route_of("GET /frame/-1/1/0 HTTP/1.1") == .Missing
+    assert route_of("GET /frame/12/2 HTTP/1.1") == .Missing
     assert route_of("GET /../secret HTTP/1.1") == .Missing
     assert route_of("POST /film HTTP/1.1") == .Missing
     assert route_of("") == .Missing

@@ -101,6 +101,12 @@ A sound starts and stops with its scene or sequence; make that as long as the so
 0.5 under speech or clips, and fade it out over the last second. Fix any "too loud" message from the export.
 Use only sounds the user gave you or that you made yourself with FFmpeg.
 
+## Aspect ratios
+
+`--ratio 9:16,1:1,16:9` redraws the film at each size; the shorter side keeps its length. Lay out by `f.w`
+and `f.h`, and choose with `match f.shape() { .Wide => ..., .Square => ..., .Tall => ... }`. For a fixed
+layout, clear the canvas, then `f.stage(1280.0, 720.0) { mut s => ... }`; inside it `s.w` is 1280.
+
 ## Characters
 
 ```rust

@@ -88,7 +88,7 @@ test "a voice plays and moves the mouth at the same time" {
         defer Shared.release(move album)
         // The scene starts at frame 15, and the tone half a second later.
         for (n, open) in [(20u64, false), (28, false), (34, true), (44, true), (55, false)] {
-            let pixels = render_frame(Talk { listed: true }, voice, album, n, 1)?
+            let pixels = render_frame(Talk { listed: true }, Talk { listed: true }.reel(), voice, album, n, 1)?
             assert (pixels[0] > 180) == open
             assert (pixels[0] < 20) != open
         }

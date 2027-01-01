@@ -8,6 +8,8 @@ What each version of hemo added, changed or fixed.
 
 - 2D characters, with `f.actor`: they turn, walk without sliding, blink, pull faces, gesture and jump. Choose their hair, skin and clothes.
 - Mouths that follow a recording in any language, with `f.say`.
+- Several aspect ratios from one film: `--ratio 9:16,1:1,16:9` exports them all, and the studio has a menu to switch between them.
+- Layouts that adapt: `f.shape()` tells wide, square and tall pictures apart, and `f.stage` fits a fixed layout into any of them.
 - Example film Small Talk, in which two characters find out that they can speak.
 
 ## 0.4.0 - 2027-01-01

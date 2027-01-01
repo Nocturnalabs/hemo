@@ -89,11 +89,14 @@ priv fn split_list(text: str) -> Vec<str> fails { std.json.Bad } {
 }
 
 /// Turns `out/film.mp4` into `out/film-{n}.mp4`.
-priv fn number_name(out: str) -> str {
+priv fn number_name(out: str) -> str { mark_name(out, "{n}") }
+
+/// Puts `-mark` before the ending of a file name.
+priv fn mark_name(out: str, mark: str) -> str {
     let parts = out.split(".")
     let last = parts[parts.len() - 1].clone()
-    if parts.len() < 2 || last.contains("/") || last.contains("\\") { return "$out-{n}" }
-    "${out.strip_suffix(".$last") ?? out}-{n}.$last"
+    if parts.len() < 2 || last.contains("/") || last.contains("\\") { return "$out-$mark" }
+    "${out.strip_suffix(".$last") ?? out}-$mark.$last"
 }
 
 /// Replaces each `{field}` in `pattern` with that field's value, and `{n}` with the version's number.
@@ -109,6 +112,9 @@ priv fn fill_name(pattern: str, given: str, full: str, n: u64, count: u64) -> st
             let digits = "$n"
             while digits.len() < "$count".len() { digits = "0$digits" }
             digits
+        } else if key == "ratio" && field_text(given, key) is .None && field_text(full, key) is .None {
+            // Filled in later, for each size of this version.
+            "{ratio}"
         } else {
             safe_name(field_text(given, key) ?? field_text(full, key) ?? "")
         }
