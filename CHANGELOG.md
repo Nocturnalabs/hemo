@@ -8,6 +8,10 @@ What each version of hemo added, changed or fixed.
 
 - Export only part of a film with `--from` and `--to`, in seconds. The part has the same pictures and sound as that stretch of the whole film. Without `-o` it goes to `out/film-part.mp4` (IDEA-001).
 
+### Fixed
+
+- The Docker package renders again with recent versions of Docker, where it stopped with "cannot inspect" (BUG-009).
+
 ## 0.6.1 - 2027-01-02
 
 ### Changed

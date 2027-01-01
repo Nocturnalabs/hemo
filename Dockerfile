@@ -44,6 +44,7 @@ LABEL org.opencontainers.image.source="https://github.com/Nocturnalabs/hemo" \
       org.opencontainers.image.licenses="MIT"
 COPY LICENSE ./
 COPY docker/hemo /usr/local/bin/hemo
-# Compiling once here makes every later render start faster.
-RUN chmod +x /usr/local/bin/hemo && blood build dress_up.main -o /tmp/warm && rm /tmp/warm
+# Do not compile here: some versions of Docker cannot move folders out of an image, and Blood then refuses to
+# build with the cache that this leaves behind.
+RUN chmod +x /usr/local/bin/hemo
 ENTRYPOINT ["hemo"]

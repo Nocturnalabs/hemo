@@ -82,3 +82,13 @@ Statuses: DUGAAN (suspected), TERBUKA (open), DIPERBAIKI (fixed), TERTAHAN (bloc
 - Akar masalah: `Reel.check` also limits the size, but the message does not say so.
 - Perbaikan dan bukti uji: -
 - Ditemukan / Diperbaiki di versi: 0.6.0 / -
+
+### BUG-009: The Docker image could not render a film
+- Status: DIPERBAIKI
+- Keparahan: P1
+- Lokasi: `Dockerfile` (last stage)
+- Pemicu: `docker run hemo side-street` with Docker 29 and its containerd image store. It stopped the first try at releasing 0.7.0.
+- Aktual / Diharapkan: `cannot inspect "/root/.cache/blood/v1/ws/..." (errno 18)` / The film renders.
+- Akar masalah: The image came with a compile cache. Blood moves that folder, which fails for a folder that belongs to the image. 0.6.1 was released with the same Dockerfile 12 minutes earlier but fails the same way locally, so GitHub's Docker probably changed; that part is not confirmed.
+- Perbaikan dan bukti uji: The image no longer compiles ahead. A build took 8 s without the cache and 11 s with a working copy of it, so nothing is lost. Repeated the release steps in Docker 29.10.1. The check on every push does not cover this yet.
+- Ditemukan / Diperbaiki di versi: 0.6.1 / 0.7.0
