@@ -55,7 +55,7 @@ Folder names use `-`; the package is the same name with `_`.
 
 ## What hemo cannot do yet
 
-No sound from video clips, no HEIC photos, no 3D, no blur filter, no emoji, TrueType fonts
+No HDR video, no HEIC photos, no 3D, no blur filter, no emoji, TrueType fonts
 only. Draw objects from paths, or use picture and video files the user gives you. Extending the engine is a separate job; ask first.
 
 ## Exporting with more

@@ -11,10 +11,12 @@ pub struct Cut {
     pub speed: f32 = 1.0
     /// Starts over at the end. Without it, the last picture stays.
     pub loops: bool = false
+    /// 0 is silent, 1 is as recorded. Animate it to fade the sound.
+    pub volume: f32 = 1.0
 }
 
 /// A listed clip: its length in film frames, and where its JPEG files go.
-priv struct Clip { name: str, frames: u64, dir: str, matrix: str }
+priv struct Clip { name: str, frames: u64, dir: str, matrix: str, loud: bool }
 
 /// One picture of a clip that a frame needs.
 @derive(Copy, Eq)
@@ -40,7 +42,8 @@ priv fn Album.want(a: Album, name: str, now: f32, fps: f32, cut: Cut) -> Option<
     .None
 }
 
-/// Draws the clip `name`, which the film must list in `clips`, into a box. It has no sound.
+/// Draws the clip `name`, which the film must list in `clips`, into a box, with its
+/// sound. Fading or hiding the picture leaves the sound alone; use the cut's `volume` for that.
 pub fn Frame.clip(mut f: Frame, name: str, x: f32, y: f32, w: f32, h: f32, look: Look, cut: Cut) {
     let now = f.now
     let fps = f.fps
@@ -49,6 +52,7 @@ pub fn Frame.clip(mut f: Frame, name: str, x: f32, y: f32, w: f32, h: f32, look:
         if f.lost.is_empty() { f.lost = name.clone() }
         return
     }
+    if cut.volume > 0.0 && cut.speed > 0.0 { f.heard.push(hear(want.clip, f.clock, now, fps, cut)) }
     for i in 0..f.shots.len() {
         if f.shots[i].want == want {
             f.canvas.picture(f.shots[i].picture, x, y, w, h, look)
@@ -97,9 +101,10 @@ pub fn Album.load_clips(mut a: Album, names: Vec<str>, r: Reel) needs { std.sys.
         if !(said.status is .Code(0)) || height == 0 || !(seconds > 0.0) { fail RenderError.BadClip { name: name.clone() } }
         // HD video that does not name its colors almost always uses BT.709, but FFmpeg assumes BT.601.
         let matrix = if !named && height >= 720 { "bt709" } else { "auto" }
+        let ears = run_tool(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=index", "-of", "default=nw=1", name.clone()])?
         let frames = std.num.max((seconds * r.fps.to_f64() + 0.01).to_u64(), 1)
         let key = cache_key("1|$matrix|$name|${stat.len}|${stat.modified.ns}|${r.w}x${r.h}|${r.fps}")
-        a.clips.push(Clip { name: name.clone(), frames, dir: "out/.clips/$key", matrix })
+        a.clips.push(Clip { name: name.clone(), frames, dir: "out/.clips/$key", matrix, loud: ears.stdout.contains("index=") })
     }
 }
 
@@ -126,7 +131,7 @@ priv fn cut_clips(album: Shared<Album>, r: Reel, wants: Vec<Want>)
         if !blocks.contains(b) { blocks.push(b) }
     }
     for b in blocks {
-        let c = album.with { a => Clip { name: a.clips[b.clip].name.clone(), frames: a.clips[b.clip].frames, dir: a.clips[b.clip].dir.clone(), matrix: a.clips[b.clip].matrix.clone() } }
+        let c = album.with { a => Clip { name: a.clips[b.clip].name.clone(), frames: a.clips[b.clip].frames, dir: a.clips[b.clip].dir.clone(), matrix: a.clips[b.clip].matrix.clone(), loud: false } }
         let done = "${c.dir}/${b.number}"
         if std.sys.Fs.exists(done)? { continue }
         std.sys.Stdio.eprintln("hemo: reading ${c.name} from ${b.number * BLOCK} s")

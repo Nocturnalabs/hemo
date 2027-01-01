@@ -46,6 +46,8 @@ pub linear struct Frame {
     /// The clip pictures at hand, and those that `draw` asked for but are not.
     priv shots: Vec<Shot>
     priv wants: Vec<Want>
+    /// The clips that sound in this frame.
+    priv heard: Vec<Heard>
 }
 
 /// A stretch of a film, in frames.

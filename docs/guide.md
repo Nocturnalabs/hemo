@@ -89,8 +89,15 @@ seconds, changes the `speed`, and starts over at the end with `loops`; otherwise
 The first run saves the parts your film uses as JPEG files in `out/.clips`, roughly 50 MB for 10 seconds
 of detailed 1080p. Later runs reuse them. You can delete that folder at any time.
 
-Clips are silent. To hear one that plays from its start, pass it as the audio too:
-`--audio films/promo/assets/shop.mp4`.
+A clip brings its own sound, which follows every cut and keeps its pitch at other speeds. Set the
+`volume` in `hemo.Cut`, with 0 for silence, or animate it to fade:
+
+```rust
+let fade = hemo.interpolate(s.now, 0.0, 15.0, 0.0, 1.0)
+s.clip(SHOP, 0.0, 0.0, s.w, s.h, hemo.Look {}, hemo.Cut { volume: fade })
+```
+
+`--audio` adds music or a voice-over on top. Fading or hiding the picture does not change the sound.
 
 Git is not made for large videos. Keep clips in a repo short, or leave them out of it.
 
@@ -120,7 +127,8 @@ hemo uses a system font (Segoe UI on Windows). Choose other TrueType files with 
 ## Current limits
 
 - The studio shows films without motion blur.
-- Clips have no sound of their own, lose transparency, and HDR clips look washed out.
+- Clips lose their transparency, and HDR clips look washed out.
+- A clip whose `speed` changes from frame to frame jumps around and stays silent.
 - A GIF shows only its first frame with `f.image`; play it with `f.clip` instead.
 - HEIC photos from an iPhone must be converted to JPEG first.
 - Group opacity applies to each shape, so overlapping shapes show through each other while fading.

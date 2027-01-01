@@ -77,8 +77,9 @@ s.clip(SHOP, 0.0, 0.0, s.w, s.h, hemo.Look {}, hemo.Cut { from: 2.5 })   // star
 s.clip(SHOP, x, y, w, h, hemo.Look { corner: 40.0 }, hemo.Cut { speed: 0.5, loops: true })
 ```
 
-`from` is in seconds. Past its end a clip holds its last picture unless it `loops`. Clips are silent: export with
-`--audio` for sound, which starts at the start of the film. Text over a clip needs a panel or gradient.
+`from` is in seconds. Past its end a clip holds its last picture unless it `loops`. Clips sound by
+themselves: set `volume` in `Cut` (0 is silent), animate it to fade, and use 0.0 for b-roll under speech
+or music. `--audio` adds music on top, at full volume. Text over a clip needs a panel or gradient.
 
 ## Groups
 

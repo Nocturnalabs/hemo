@@ -27,7 +27,7 @@ pub fn Reel.check(r: Reel) fails { RenderError } {
 }
 
 /// A drawn frame and the scenes the film announced while drawing it.
-priv struct Drawn { pixels: Vec<u8>, scenes: Vec<Scene>, lost: str, shots: Vec<Shot>, wants: Vec<Want> }
+priv struct Drawn { pixels: Vec<u8>, scenes: Vec<Scene>, lost: str, shots: Vec<Shot>, wants: Vec<Want>, heard: Vec<Heard> }
 
 /// Draws the film at time `now`, in frames, at `1 / shrink` of full size, with the clip pictures in
 /// `shots`. Any others it needs come back in `wants`.
@@ -48,14 +48,15 @@ priv fn draw_at<F: Film>(film: F, voice: Voice, album: Shared<Album>, now: f32, 
         lost: ""
         shots: move shots
         wants: []
+        heard: []
     }
     let scale = 1.0 / shrink.to_f32()
     f.canvas.mat = Mat { a: scale, d: scale }
     film.draw(mut f)
-    let Frame { canvas, scenes, album: mine, lost, shots: kept, wants, .. } = move f
+    let Frame { canvas, scenes, album: mine, lost, shots: kept, wants, heard, .. } = move f
     Shared.release(move mine)
     let Canvas { pixels, .. } = move canvas
-    Drawn { pixels: move pixels, scenes: move scenes, lost: move lost, shots: move kept, wants: move wants }
+    Drawn { pixels: move pixels, scenes: move scenes, lost: move lost, shots: move kept, wants: move wants, heard: move heard }
 }
 
 /// The clip pictures the film needs at `now`, found by drawing it on a tiny canvas.
@@ -74,23 +75,31 @@ priv fn draw_full<F: Film>(film: F, voice: Voice, album: Shared<Album>, now: f32
     draw_at(film, voice, album, now, shrink, move shots)
 }
 
-/// Gets the clips ready for drawing frames `from` up to `to`.
-pub fn prepare_clips<F: Film + std.Shareable>(film: F, voice: Voice, album: Shared<Album>, from: u64, to: u64)
+/// What a dry run finds out about one frame.
+priv struct Notes { wants: Vec<Want>, heard: Vec<Heard> }
+
+/// Gets the clips ready for drawing frames `from` up to `to`. Returns what each of them hears.
+pub fn prepare_clips<F: Film + std.Shareable>(film: F, voice: Voice, album: Shared<Album>, from: u64, to: u64) -> Vec<Vec<Heard>>
     needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks }
     fails { RenderError, std.sys.IoError }
 {
-    if !album.with({ a => a.clips.len() > 0 }) { return }
+    if !album.with({ a => a.clips.len() > 0 }) { return [] }
     let numbers: Vec<u64> = []
     for n in from..to { numbers.push(n) }
     let found = std.tasks.par_map(numbers, { n =>
-        let wants = wants_at(film, voice, album, n.to_f32())
+        let Drawn { wants, heard, .. } = draw_at(film, voice, album, n.to_f32(), 64, [])
         // Motion blur also looks up to half a frame ahead.
         wants.append_move(wants_at(film, voice, album, n.to_f32() + 0.5))
-        wants
+        Notes { wants: move wants, heard: move heard }
     })
     let all: Vec<Want> = []
-    for some in found { for w in some { all.push(w) } }
+    let heard: Vec<Vec<Heard>> = []
+    for notes in found {
+        for w in notes.wants { all.push(w) }
+        heard.push(notes.heard.clone())
+    }
     cut_clips(album, film.reel(), all)?
+    heard
 }
 
 /// Renders one frame as RGBA. `blur` is how many moments inside a half-frame shutter to average;
@@ -121,7 +130,7 @@ pub fn render_still<F: Film + std.Shareable>(film: F, voice: Voice, album: Share
     let r = film.reel()
     r.check()?
     if number >= r.frames { fail .NoSuchFrame { last: r.frames - 1 } }
-    prepare_clips(film, voice, album, number, number + 1)?
+    let _ = prepare_clips(film, voice, album, number, number + 1)?
     image.png_encode(image.Image { w: r.w, h: r.h, pixels: render_frame(film, voice, album, number, blur)? })?
 }
 
@@ -146,8 +155,10 @@ pub fn render_video<F: Film + std.Shareable>(film: F, voice: Voice, album: Share
 {
     let r = film.reel()
     r.check()?
-    prepare_clips(film, voice, album, 0, r.frames)?
-    let child = std.sys.spawn_stdin(std.sys.argv_command(ffmpeg_args(r, out, audio)))?
+    let heard = prepare_clips(film, voice, album, 0, r.frames)?
+    let own = "out/.clips/mix-${std.sys.Process.pid()}.wav"
+    let sound = mix_sound(album, r, heard, audio, own)?
+    let child = std.sys.spawn_stdin(std.sys.argv_command(ffmpeg_args(r, out, sound)))?
     let width = std.num.clamp(std.tasks.Tasks.width(), 1, 16)
     let at: u64 = 0
     let broken = false
@@ -172,6 +183,7 @@ pub fn render_video<F: Film + std.Shareable>(film: F, voice: Voice, album: Share
         std.sys.Stdio.eprintln("hemo: frame $at / ${r.frames}")
     }
     let done = std.sys.PipeChild.close(move child)?
+    if sound == own { std.sys.Fs.remove(own)? }
     if !lost.is_empty() { fail .UnlistedFile { name: move lost } }
     if !gone.is_empty() { fail .BadClip { name: move gone } }
     if broken || !(done.status is .Code(0)) { fail .Ffmpeg { log: done.stderr.clone() } }

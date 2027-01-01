@@ -30,7 +30,7 @@ them all without an `if`, so none goes missing from the timeline.
   fills the box, `.Contain` shows everything), `corner`, `zoom`, `focus_x` and `focus_y`.
   `f.image_size(file)` gives the original size.
 - `f.clip(file, x, y, w, h, look, cut)` plays a video in a box, framed by the same `hemo.Look`. `hemo.Cut`
-  has `from` (seconds to skip), `speed` and `loops`.
+  has `from` (seconds to skip), `speed`, `loops` and `volume`.
 - `f.glow { mut g => ... }` draws with additive light.
 - `Paint` is `.Solid(color)`, `.Linear { from, to, a, b }` or `.Radial { center, radius, a, b }`.
 - `f.text(words, x, y, type, paint)` puts the text's baseline at `y`.

@@ -7,6 +7,7 @@ What each version of hemo added, changed or fixed.
 ### New
 
 - Video clips, with `f.clip`: trim them, change their speed, loop them, and draw over them.
+- Clips bring their own sound, in time with every cut. Set or animate its `volume`, and add music with `--audio`.
 
 ### Fixed
 

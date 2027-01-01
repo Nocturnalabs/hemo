@@ -31,7 +31,7 @@ Code goes in, blood flows, MP4 comes out.
 | [`heart`](engine/heart) | Keeps time: frames and scenes |
 | [`muscle`](engine/muscle) | Moves: easing and springs |
 | [`skin`](engine/skin) | Draws: shapes, color, photos and video clips |
-| [`voice`](engine/voice) | Speaks: text, fonts and subtitles |
+| [`voice`](engine/voice) | Speaks: text, subtitles and sound |
 | [`eye`](engine/eye) | Sees: a studio with a timeline |
 | [`vein`](engine/vein) | Carries: MP4, PNG and audio export |
 
@@ -93,7 +93,7 @@ Save it as `films/hello/main.blood`, then copy `package.blood` from `films/first
 
 ## Diagnosis
 
-Video clips play without their own sound, and there is no emoji yet. The [guide](docs/guide.md#current-limits) has the
+No emoji yet, and HDR video looks washed out. The [guide](docs/guide.md#current-limits) has the
 full list, and the [changelog](CHANGELOG.md) shows what each version added or fixed.
 
 ## Become a donor

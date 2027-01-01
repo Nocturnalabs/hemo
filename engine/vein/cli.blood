@@ -30,8 +30,9 @@ pub fn run<F: Film + std.Shareable>(film: F) -> u8
         let album = Shared.new(move files)
         defer Shared.release(move album)
         if o.studio {
-            prepare_clips(film, voice, album, 0, film.reel().frames)?
-            studio(film, voice, album, o.audio, o.port) catch {
+            let heard = prepare_clips(film, voice, album, 0, film.reel().frames)?
+            let sound = mix_sound(album, film.reel(), heard, o.audio, "out/.clips/studio-${o.port}.wav")?
+            studio(film, voice, album, sound, o.port) catch {
                 std.sys.IoError { .. } => return complain("the studio could not start; port ${o.port} may be in use")
                 _ => ?
             }

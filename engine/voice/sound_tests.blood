@@ -1,0 +1,48 @@
+namespace hemo
+
+priv fn heard(clock: f32, now: f32, cut: Cut) -> Heard { hear(0, clock, now, 30.0, cut) }
+
+test "frames of one scene join into one stretch and a cut starts another" {
+    let frames: Vec<Vec<Heard>> = [[]]
+    for n in 0..5u64 { frames.push([heard(n.to_f32() + 1.0, n.to_f32(), Cut { from: 2.0 })]) }
+    for n in 0..3u64 { frames.push([heard(n.to_f32() + 6.0, n.to_f32(), Cut { from: 9.0 })]) }
+    let sounds = join_sounds(frames)
+    assert sounds.len() == 2
+    assert sounds[0].first == 1 && sounds[0].gains.len() == 5
+    assert sounds[1].first == 6 && sounds[1].gains.len() == 3
+}
+
+test "a clip drawn twice in a frame is heard once, at the louder volume" {
+    let frames: Vec<Vec<Heard>> = []
+    for n in 0..3u64 { frames.push([heard(n.to_f32(), n.to_f32(), Cut { volume: 0.2 }), heard(n.to_f32(), n.to_f32(), Cut { volume: 0.7 })]) }
+    let sounds = join_sounds(frames)
+    assert sounds.len() == 1
+    assert sounds[0].gains == [0.7, 0.7, 0.7]
+}
+
+test "a stretch fades at its ends and glides between volumes" {
+    let s = Sound { what: heard(0.0, 0.0, Cut {}), first: 0, gains: [1.0, 0.5, 0.5] }
+    assert gain_at(s, 0, 0, 1600) == 0.0
+    assert gain_at(s, 0, 800, 1600) == 0.75
+    assert gain_at(s, 1, 0, 1600) == 0.5
+    assert gain_at(s, 2, 1000, 1600) == 0.5
+    assert gain_at(s, 2, 1599, 1600) < 0.01
+}
+
+test "a looping clip starts its sound over and another falls silent" {
+    // Ten samples of sound, each with its own value, under one frame of 1600 samples.
+    let pcm: Vec<u8> = []
+    for i in 0..10u64 { for _ in 0..2u64 { little(mut pcm, i * 1000, 2) } }
+    for loops in [true, false] {
+        let mix: Vec<f32> = Vec.filled(3200, 0.0)
+        add_sound(mut mix, Sound { what: heard(0.0, 0.0, Cut { loops }), first: 0, gains: [1.0] }, pcm, 0, 10, 30)
+        assert (mix[2 * 803] > 0.09) == loops
+        if loops { assert std.f32.abs(mix[2 * 803] - 3000.0 / 32768.0) < 0.0001 }
+    }
+}
+
+test "slow clips take several tempo steps" {
+    assert tempo(1.0) == ""
+    assert tempo(2.0).contains("atempo=2")
+    assert tempo(0.25).split("atempo=0.5").len() == 3
+}
