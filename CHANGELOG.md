@@ -2,6 +2,12 @@
 
 What each version of hemo added, changed or fixed.
 
+## Unreleased
+
+### New
+
+- Example film Night Shift, which cuts one video clip four ways with its sound and subtitles.
+
 ## 0.3.0 - 2027-01-01
 
 ### New

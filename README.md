@@ -82,6 +82,12 @@ Save it as `films/hello/main.blood`, then copy `package.blood` from `films/first
 
 <table>
 <tr>
+<td colspan="2"><a href="docs/night-shift.mp4"><img src="docs/night-shift.webp" alt="Night Shift: a lighthouse turns its light over a night sea, a buoy rings its bell, then the title appears, with subtitles"></a></td>
+</tr>
+<tr>
+<td colspan="2" align="center"><b>Night Shift</b>, one video clip cut four ways, with sound and subtitles<br><a href="films/night-shift/film.blood">code</a> · <a href="docs/night-shift.mp4">MP4 with sound</a> · <a href="films/lighthouse/film.blood">the clip is a hemo film too</a></td>
+</tr>
+<tr>
 <td width="50%"><a href="docs/first-beat.mp4"><img src="docs/first-beat.webp" alt="First Beat: a heartbeat line, the hemo logo, four animated cards and a closing shot"></a></td>
 <td width="50%"><a href="docs/kopi-senja.mp4"><img src="docs/kopi-senja.webp" alt="Kopi Senja: the sun sets behind a glass, coffee is poured, then the shop's name appears"></a></td>
 </tr>

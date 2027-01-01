@@ -1,0 +1,9 @@
+/// `night_shift`: a hemo film.
+Package {
+    name: "night_shift"
+    entry: "night_shift.main"
+    deps: [
+        Dep { name: "hemo", caps: [.Clock, .Env, .Fs, .Net, .Process, .Scheduler, .Stdio] },
+        Dep { name: "motion", source: .Blood },
+    ]
+}

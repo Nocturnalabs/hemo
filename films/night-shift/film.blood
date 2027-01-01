@@ -1,0 +1,70 @@
+/// Night Shift: one ten-second clip, cut into a short story with its own sound and subtitles.
+namespace night_shift
+
+priv const SEA: str = "films/night-shift/assets/lighthouse.mp4"
+priv const WORDS: str = "films/night-shift/assets/night-shift.srt"
+priv const INK: u32 = 0x070c1c
+priv const PAPER: u32 = 0xf6efdf
+priv const LAMP: u32 = 0xffcf7a
+
+@derive(Copy)
+pub struct NightShift {}
+
+impl hemo.Film for NightShift {
+    fn reel(film: NightShift) -> hemo.Reel { hemo.Reel { w: 1280, h: 720, fps: 30, frames: 450 } }
+
+    fn clips(film: NightShift) -> Vec<str> { [SEA] }
+
+    fn captions(film: NightShift) -> Vec<str> { [WORDS] }
+
+    fn draw(film: NightShift, mut f: hemo.Frame) {
+        f.canvas.clear(hemo.hex(INK))
+        f.scene("dusk", 0.0, 102.0) { mut s => dusk(mut s) }
+        f.scene("light", 102.0, 108.0) { mut s => light(mut s) }
+        f.scene("bell", 210.0, 96.0) { mut s => bell(mut s) }
+        f.scene("end", 306.0, 144.0) { mut s => end(mut s) }
+        f.captions(WORDS, hemo.Caption {})
+    }
+}
+
+priv fn solid(rgb: u32) -> hemo.Paint { .Solid(hemo.hex(rgb)) }
+
+/// The whole view, as recorded, while the sound fades in.
+priv fn dusk(mut s: hemo.Frame) {
+    let wake = hemo.interpolate(s.now, 0.0, 20.0, 0.0, 1.0)
+    s.clip(SEA, 0.0, 0.0, s.w, s.h, hemo.Look { zoom: 1.0 + 0.06 * s.progress() }, hemo.Cut { volume: wake })
+}
+
+/// The same clip, closer and at half speed.
+priv fn light(mut s: hemo.Frame) {
+    let push = 2.1 + 0.25 * s.progress()
+    s.clip(SEA, 0.0, 0.0, s.w, s.h, hemo.Look { zoom: push, focus_x: 0.86, focus_y: 0.06 }, hemo.Cut { from: 5.2, speed: 0.5, volume: 0.6 })
+}
+
+/// The buoy in a window that slides in, over a dark, silent copy of the sea.
+priv fn bell(mut s: hemo.Frame) {
+    s.clip(SEA, 0.0, 0.0, s.w, s.h, hemo.Look { zoom: 1.5, focus_x: 0.9 }, hemo.Cut { from: 1.5, volume: 0.0 })
+    s.canvas.fill(hemo.Path.rect(0.0, 0.0, s.w, s.h, 0.0), .Solid(hemo.hex(INK).fade(0.72)))
+    let t = hemo.spring(s.now, s.fps, 0.0, 0.7, 0.2)
+    s.group(hemo.Pose { x: 640.0, y: 280.0 + (1.0 - t) * 700.0, rotate: (1.0 - t) * 8.0 - 2.0 }) { mut g =>
+        g.canvas.fill(hemo.Path.rect(-392.0, -222.0, 784.0, 444.0, 40.0), solid(PAPER))
+        g.clip(SEA, -380.0, -210.0, 760.0, 420.0, hemo.Look { corner: 30.0, zoom: 2.3, focus_x: 0.0, focus_y: 0.88 }, hemo.Cut { from: 1.5 })
+    }
+}
+
+/// Back to the whole view, which shrinks to make room for the title.
+priv fn end(mut s: hemo.Frame) {
+    let now = s.now
+    let fps = s.fps
+    let t = hemo.ease(now, 42.0, 72.0, 0.0, 1.0, motion.Ease.CubicInOut)
+    let hush = hemo.interpolate(now, 104.0, 143.0, 1.0, 0.0)
+    let w = hemo.lerp(s.w, 560.0, t)
+    let h = hemo.lerp(s.h, 315.0, t)
+    s.clip(SEA, hemo.lerp(0.0, 90.0, t), hemo.lerp(0.0, 203.0, t), w, h, hemo.Look { corner: 30.0 * t }, hemo.Cut { from: 5.0, volume: hush })
+    s.text_each("Night Shift", 710.0, 350.0, hemo.Type { size: 88.0, weight: .Bold }, solid(PAPER)) { i =>
+        let p = hemo.spring(now, fps, 62.0 + i.to_f32() * 2.0, 0.5, 0.25)
+        hemo.Pose { y: (1.0 - p) * 50.0, alpha: p }
+    }
+    let seen = hemo.interpolate(now, 84.0, 98.0, 0.0, 1.0)
+    s.text("One clip, four cuts, made with hemo", 713.0, 404.0, hemo.Type { size: 26.0 }, .Solid(hemo.hex(LAMP).fade(seen)))
+}
