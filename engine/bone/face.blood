@@ -1,0 +1,58 @@
+/// Bone: faces. Every mood is a set of numbers, so any two can be mixed on the way from one to the other.
+namespace hemo
+
+@derive(Copy)
+pub struct Face {
+    /// -1 is worried, 1 is angry.
+    pub brow: f32 = 0.0
+    /// How far the brows are raised: -1 to 1.
+    pub lift: f32 = 0.0
+    /// Raises one brow above the other.
+    pub doubt: f32 = 0.0
+    /// 0 is shut, 1 is open, 1.4 is wide open.
+    pub eyes: f32 = 1.0
+    /// -1 is a frown, 1 is a smile.
+    pub smile: f32 = 0.15
+    /// How far the mouth hangs open without speaking.
+    pub gape: f32 = 0.0
+    /// 1 clenches the teeth.
+    pub grit: f32 = 0.0
+}
+
+pub fn Face.calm() -> Face { Face {} }
+pub fn Face.happy() -> Face { Face { brow: -0.15, lift: 0.45, eyes: 0.95, smile: 1.0, gape: 0.25 } }
+pub fn Face.angry() -> Face { Face { brow: 1.0, lift: -0.6, eyes: 0.8, smile: -0.5, grit: 1.0 } }
+pub fn Face.sad() -> Face { Face { brow: -1.0, lift: 0.25, eyes: 0.8, smile: -0.9 } }
+pub fn Face.shocked() -> Face { Face { brow: -0.3, lift: 1.0, eyes: 1.4, smile: -0.1, gape: 0.75 } }
+pub fn Face.smug() -> Face { Face { brow: 0.25, lift: 0.1, doubt: 0.8, eyes: 0.6, smile: 0.7 } }
+pub fn Face.bored() -> Face { Face { lift: -0.3, eyes: 0.42, smile: -0.25 } }
+
+pub fn Face.mix(a: Face, b: Face, t: f32) -> Face {
+    Face {
+        brow: lerp(a.brow, b.brow, t)
+        lift: lerp(a.lift, b.lift, t)
+        doubt: lerp(a.doubt, b.doubt, t)
+        eyes: lerp(a.eyes, b.eyes, t)
+        smile: lerp(a.smile, b.smile, t)
+        gape: lerp(a.gape, b.gape, t)
+        grit: lerp(a.grit, b.grit, t)
+    }
+}
+
+/// The shape a voice gives the mouth. `Frame.mouth` reads it from a recording.
+@derive(Copy)
+pub struct Mouth {
+    /// 0 is closed, 1 is wide open.
+    pub open: f32 = 0.0
+    /// 0 is round, as in "oh"; 1 is stretched, as in "ee".
+    pub wide: f32 = 0.5
+}
+
+/// How open the eyes are at `seconds`: 1, except in a short blink every few seconds. Characters with
+/// different seeds blink at different times.
+pub fn blink(seconds: f32, seed: u32) -> f32 {
+    let beat: f32 = 2.9
+    let n = std.f32.floor(std.f32.max(seconds, 0.0) / beat)
+    let at = (n + 0.15 + 0.7 * random(seed * 977u32 + n.to_u32())) * beat
+    clamp01(std.f32.abs(seconds - at) / 0.085)
+}

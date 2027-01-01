@@ -12,6 +12,8 @@
 | `random(seed)` | `hemo.random(seed)` |
 | `<Img src>` | `f.image(file, x, y, w, h, hemo.Look { ... })`, with the file listed in `pictures` |
 | `defaultProps`, `--props` | Fields of the film's struct, `hemo.run_data(Promo { ... })` and `--data file.json` |
+| no counterpart | `f.actor(hemo.Actor {}, x, y, height, hemo.Act {})`, a 2D character |
+| no counterpart | `f.say(file, hemo.Cut {})`, which plays a voice listed in `voices` and returns the mouth for it |
 | `<Audio>` | `f.sound(file, hemo.Cut { from, speed, loops, volume })`, with the file listed in `sounds` |
 | `<OffthreadVideo>` | `f.clip(file, x, y, w, h, hemo.Look { ... }, hemo.Cut { ... })`, with the file listed in `clips` |
 | `parseSrt()` and a caption component | `f.captions(file, hemo.Caption { ... })`, with the file listed in `captions` |

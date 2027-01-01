@@ -200,6 +200,35 @@ one and fade it out. If everything together gets too loud, the export says where
 
 `--audio` still adds one file under the whole film without touching its code.
 
+## Characters
+
+`f.actor` draws a person with their feet at a point. `Actor` is how they look, `Act` is what they do in
+this frame:
+
+```rust
+fn voices(film: Promo) -> Vec<str> { ["films/promo/assets/ana.mp3"] }
+
+fn draw(film: Promo, mut f: hemo.Frame) {
+    f.canvas.clear(hemo.hex(0xf3e3c3))
+    let mouth = f.say("films/promo/assets/ana.mp3", hemo.Cut {})
+    let glad = hemo.spring(f.now, f.fps, 30.0, 0.3, 0.2)
+    f.actor(hemo.Actor { hair: .Bob }, 360.0, 950.0, 470.0, hemo.Act {
+        mouth
+        face: hemo.Face.mix(hemo.Face.calm(), hemo.Face.happy(), glad)
+        hands: hemo.Hands.mix(hemo.Hands.rest(), hemo.Hands.wave(f.seconds()), glad)
+    })
+}
+```
+
+- **Looks:** `hair` is `.Bald`, `.Tuft`, `.Curls`, `.Bob` or `.Beanie`. Set the colors `skin`, `shirt`, `pants`, `shoes` and `hair_color`, and give each character another `seed`, so that they blink at different times.
+- **Faces:** `calm`, `happy`, `angry`, `sad`, `shocked`, `smug` and `bored`. `Face.mix` goes from one to another.
+- **Hands:** `rest`, `hips`, `shrug`, `point`, `wave`, `think` and `watch`, with `Hands.mix`.
+- **Body:** `turn`, `look`, `lean`, `tilt`, `squash`, `jump`, and `flush` to color the face.
+- **Walking:** move `x` yourself, and set `walked` to the pixels covered so far and `walking` to 1. The feet then stay put on the ground.
+- **Talking:** list recordings in `voices`. `f.say` plays one and returns its mouth. It listens to loudness and tone, so music in the recording moves the mouth too. Record each character in a file of their own.
+
+Small Talk shows all of this, with cuts between cameras: [its code](../films/small-talk/film.blood).
+
 ## Subtitles
 
 Save an SRT or WebVTT file (UTF-8) in `films/<name>/assets/`, list it in `captions`, and call

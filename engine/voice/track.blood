@@ -29,7 +29,7 @@ pub fn Album.load_sounds(mut a: Album, names: Vec<str>) needs { std.sys.Fs, std.
     }
 }
 
-priv fn Album.find_sound(a: Album, name: str) -> Option<u64> {
+priv fn find_sound(a: Album, name: str) -> Option<u64> {
     for i in 0..a.tracks.len() { if a.tracks[i].alone && a.tracks[i].name == name { return .Some(i) } }
     .None
 }
@@ -37,7 +37,7 @@ priv fn Album.find_sound(a: Album, name: str) -> Option<u64> {
 /// Plays the file `name`, which the film must list in `sounds`. It starts when the current scene
 /// starts and stops when the scene ends.
 pub fn Frame.sound(mut f: Frame, name: str, cut: Cut) {
-    let .Some(track) = f.album.with { a => a.find_sound(name) } else {
+    let .Some(track) = f.album.with { a => find_sound(a, name) } else {
         if f.lost.is_empty() { f.lost = name.clone() }
         return
     }

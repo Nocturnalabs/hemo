@@ -22,6 +22,8 @@ pub trait Film {
     fn clips(film: Self) -> Vec<str> { [] }
     /// Audio files that `draw` uses with `f.sound`.
     fn sounds(film: Self) -> Vec<str> { [] }
+    /// Recordings of speech that `draw` uses with `f.say`.
+    fn voices(film: Self) -> Vec<str> { [] }
 }
 
 /// One moment of a film: the local clock plus the canvas to draw on.

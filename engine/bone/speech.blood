@@ -1,0 +1,97 @@
+/// Bone: mouths that follow a recording. Loudness opens the mouth, and the tone shapes it: "oo" is dull
+/// and "ee" is bright. No words are needed, so it works in any language.
+namespace hemo
+
+/// The mouth for every hundredth of a second of a recording.
+priv struct Speech { name: str, mouths: Vec<Mouth> }
+
+/// Samples per second that listening needs, and how many of them each mouth shape covers.
+priv const EAR: u64 = 8000
+priv const HOP: u64 = 80
+
+/// Reads the mouth shapes out of 16-bit mono sound.
+priv fn lip_read(pcm: [u8]) -> Vec<Mouth> {
+    let count = pcm.len() / 2
+    let steps = (count + HOP - 1) / HOP
+    let loud: Vec<f32> = []
+    let tone: Vec<f32> = []
+    for i in 0..steps {
+        // Each look spans three steps, so that one wave of a deep voice fits in it.
+        let from = if i == 0 { 2 } else { std.num.max((i - 1) * HOP, 2) }
+        let to = std.num.min((i + 2) * HOP, count)
+        let all: f32 = 0.0
+        let high: f32 = 0.0
+        for k in from..std.num.max(to, from) {
+            let a = sample(pcm, k * 2) / 32768.0
+            let b = sample(pcm, k * 2 - 2) / 32768.0
+            let c = sample(pcm, k * 2 - 4) / 32768.0
+            let edge = a - 2.0 * b + c
+            all += a * a
+            high += edge * edge
+        }
+        let n = std.f32.max((std.num.max(to, from) - from).to_f32(), 1.0)
+        loud.push(std.f32.sqrt(all / n))
+        tone.push(high / std.f32.max(all, 0.000001))
+    }
+    // The loud parts of this recording open the mouth fully, however softly it was recorded.
+    let sorted: Vec<u32> = []
+    for x in loud { sorted.push((x * 1_000_000.0).to_u32()) }
+    sorted.sort()
+    let full = if steps == 0 { 1.0f32 } else { std.f32.max(sorted[(steps - 1) * 95 / 100].to_f32() / 1_000_000.0, 0.004) }
+    let out: Vec<Mouth> = []
+    let open: f32 = 0.0
+    let wide: f32 = 0.5
+    for i in 0..steps {
+        let level = clamp01((loud[i] / full - 0.08) / 0.8)
+        // Around 0.03 is a round "oo", around 0.5 a stretched "ee" or "ah", and far above that a hiss.
+        let bright = clamp01((std.f32.log2(std.f32.max(tone[i], 0.0001)) + 5.0) / 4.0)
+        let hiss = clamp01((tone[i] - 1.5) / 2.0)
+        let want = level * (1.0 - 0.75 * hiss)
+        // A mouth opens faster than it closes.
+        open += (want - open) * (if want > open { 0.6 } else { 0.3 })
+        if level > 0.1 { wide += (bright - wide) * 0.3 }
+        out.push(Mouth { open, wide })
+    }
+    out
+}
+
+/// Measures every recording, like any other sound, and reads its mouth shapes.
+pub fn Album.load_voices(mut a: Album, names: Vec<str>) needs { std.sys.Fs, std.sys.Process } fails { RenderError, std.sys.IoError } {
+    a.load_sounds(names.clone())?
+    for name in names {
+        let .Some(track) = find_sound(a, name) else { continue }
+        let cmd = std.sys.argv_command(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", name.clone(), "-map", "0:a:0", "-af", even_sound(), "-ac", "1", "-ar", "$EAR", "-f", "s16le", "-"])
+        cmd.stdout = .Capture
+        cmd.stderr = .Capture
+        let said = std.sys.run_bytes(cmd, (a.tracks[track].seconds * EAR.to_f64() * 2.0).to_u64() + 1_000_000)?
+        if !(said.status is .Code(0)) { fail RenderError.BadSound { name: name.clone() } }
+        a.mouths.push(Speech { name: name.clone(), mouths: lip_read(said.stdout) })
+    }
+}
+
+/// The mouth at `seconds` in the recording `name`, or none if the film does not list it.
+priv fn Album.mouth_at(a: Album, name: str, seconds: f32, loops: bool) -> Option<Mouth> {
+    for speech in a.mouths {
+        if speech.name != name { continue }
+        if seconds < 0.0 || speech.mouths.is_empty() { return .Some(Mouth {}) }
+        let at = (seconds * (EAR / HOP).to_f32()).to_u64()
+        if loops { at = at % speech.mouths.len() }
+        return .Some(if at < speech.mouths.len() { speech.mouths[at] } else { Mouth {} })
+    }
+    .None
+}
+
+/// Plays the recording `name`, which the film must list in `voices`, and returns the mouth that says
+/// it. Like `f.sound`, it starts with the current scene.
+pub fn Frame.say(mut f: Frame, name: str, cut: Cut) -> Mouth {
+    f.sound(name, cut)
+    let seconds = cut.from + f.now / f.fps * cut.speed
+    let found = f.album.with { a => a.mouth_at(name, seconds, cut.loops) }
+    match found {
+        .Some(mouth) => mouth
+        .None => {
+            if f.lost.is_empty() { f.lost = name.clone() }
+            Mouth {}
+        }
+    }
+}

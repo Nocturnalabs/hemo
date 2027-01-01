@@ -51,6 +51,7 @@ priv fn files_of<F: Film>(film: F) -> Vec<str> {
     all.append_move(film.captions())
     all.append_move(film.clips())
     all.append_move(film.sounds())
+    all.append_move(film.voices())
     all
 }
 

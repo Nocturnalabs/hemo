@@ -1,0 +1,37 @@
+/// Bone: where the hands are. Like faces, gestures are numbers that can be mixed.
+namespace hemo
+
+/// Both hands, seen from their shoulders, in arm lengths: (0, 1) hangs straight down. `left` and `right`
+/// are sides of the screen while the character faces us.
+@derive(Copy)
+pub struct Hands {
+    pub left: Pt = Pt { x: -0.3, y: 0.9 }
+    pub right: Pt = Pt { x: 0.3, y: 0.9 }
+    /// Which way the elbows bend: 1 is outward, -1 is inward or down.
+    pub left_bend: f32 = 1.0
+    pub right_bend: f32 = 1.0
+}
+
+pub fn Hands.rest() -> Hands { Hands {} }
+pub fn Hands.hips() -> Hands { Hands { left: pt(-0.3, 0.72), right: pt(0.3, 0.72) } }
+pub fn Hands.shrug() -> Hands { Hands { left: pt(-0.82, 0.05), right: pt(0.82, 0.05), left_bend: -1.0, right_bend: -1.0 } }
+/// The right hand points; -1 is straight up, 0 is level, 1 is down.
+pub fn Hands.point(height: f32) -> Hands {
+    let (s, c) = std.f32.sin_cos(height * 1.5707964)
+    Hands { right: pt(c * 0.98, s * 0.98), right_bend: -1.0 }
+}
+/// The right hand waves as `seconds` go by.
+pub fn Hands.wave(seconds: f32) -> Hands { Hands { right: pt(0.55 + 0.2 * std.f32.sin(seconds * 13.0), -0.72), right_bend: -1.0 } }
+/// The right hand holds the chin.
+pub fn Hands.think() -> Hands { Hands { left: pt(0.35, 0.62), right: pt(-0.3, -0.2) } }
+/// Looks at a watch on the left arm.
+pub fn Hands.watch() -> Hands { Hands { left: pt(0.42, 0.22), left_bend: 1.2 } }
+
+pub fn Hands.mix(a: Hands, b: Hands, t: f32) -> Hands {
+    Hands {
+        left: pt(lerp(a.left.x, b.left.x, t), lerp(a.left.y, b.left.y, t))
+        right: pt(lerp(a.right.x, b.right.x, t), lerp(a.right.y, b.right.y, t))
+        left_bend: lerp(a.left_bend, b.left_bend, t)
+        right_bend: lerp(a.right_bend, b.right_bend, t)
+    }
+}

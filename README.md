@@ -30,6 +30,7 @@ Code goes in, blood flows, MP4 comes out.
 |---|---|
 | [`heart`](engine/heart) | Keeps time: frames and scenes |
 | [`muscle`](engine/muscle) | Moves: easing and springs |
+| [`bone`](engine/bone) | Acts: 2D characters that walk, pull faces and talk |
 | [`skin`](engine/skin) | Draws: shapes, color, photos and video clips |
 | [`voice`](engine/voice) | Speaks: text, subtitles and sound |
 | [`eye`](engine/eye) | Sees: a studio with a timeline |
@@ -81,6 +82,12 @@ Save it as `films/hello/main.blood`, then copy `package.blood` from `films/first
 ## Already born
 
 <table>
+<tr>
+<td colspan="2" align="center"><a href="docs/small-talk.mp4"><img src="docs/small-talk.webp" width="300" alt="Small Talk: a drawn woman walks up to a man in a yellow beanie and waves, he jumps, and they talk with one word of subtitle at a time"></a></td>
+</tr>
+<tr>
+<td colspan="2" align="center"><b>Small Talk</b>, two characters whose mouths follow their voices<br><a href="films/small-talk/film.blood">code</a> · <a href="docs/small-talk.mp4">MP4 with sound</a></td>
+</tr>
 <tr>
 <td colspan="2"><a href="docs/night-shift.mp4"><img src="docs/night-shift.webp" alt="Night Shift: a lighthouse turns its light over a night sea, a buoy rings its bell, then the title appears, with subtitles"></a></td>
 </tr>

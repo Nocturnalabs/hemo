@@ -1,0 +1,9 @@
+/// `small_talk`: a hemo film.
+Package {
+    name: "small_talk"
+    entry: "small_talk.main"
+    deps: [
+        Dep { name: "hemo", caps: [.Clock, .Env, .Fs, .Net, .Process, .Scheduler, .Stdio] },
+        Dep { name: "motion", source: .Blood },
+    ]
+}

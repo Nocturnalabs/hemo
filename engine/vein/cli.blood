@@ -40,6 +40,7 @@ priv fn make<F: Film + std.Shareable>(film: F, o: Options, out: str) -> u8
         film.reel().check()?
         files.load_clips(film.clips(), film.reel())?
         files.load_sounds(film.sounds())?
+        files.load_voices(film.voices())?
         let album = Shared.new(move files)
         defer Shared.release(move album)
         if o.studio {

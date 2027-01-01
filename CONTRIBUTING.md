@@ -29,6 +29,7 @@ pull request. Those do not include `blood lint`.
 |---|---|
 | Time, frames, scenes | `engine/heart` |
 | Motion and easing | `engine/muscle` |
+| Characters | `engine/bone` |
 | Shapes, color, pictures | `engine/skin` |
 | Text, fonts, subtitles | `engine/voice` |
 | Studio | `engine/eye` |

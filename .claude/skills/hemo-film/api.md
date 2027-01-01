@@ -101,6 +101,21 @@ A sound starts and stops with its scene or sequence; make that as long as the so
 0.5 under speech or clips, and fade it out over the last second. Fix any "too loud" message from the export.
 Use only sounds the user gave you or that you made yourself with FFmpeg.
 
+## Characters
+
+```rust
+fn voices(film: X) -> Vec<str> { [ANA] }                            // one recording per character
+let mouth = f.say(ANA, hemo.Cut {})                                 // plays it, returns its Mouth
+f.actor(hemo.Actor { hair: .Curls, seed: 2 }, x, feet_y, height, hemo.Act {
+    mouth, face: hemo.Face.mix(hemo.Face.calm(), hemo.Face.angry(), t), hands: hemo.Hands.hips()
+    turn: -0.5, look: hemo.pt(0.0, -0.5), tilt: 4.0, walked: pixels, walking: 1.0, jump: 20.0
+})
+```
+
+Hair: Bald, Tuft, Curls, Bob, Beanie. Faces: calm, happy, angry, sad, shocked, smug, bored. Hands: rest,
+hips, shrug, point(height), wave(seconds), think, watch. Call `f.say` before the scenes, so that cuts do
+not restart the voice. `films/small-talk` is a full example.
+
 ## Groups
 
 ```rust

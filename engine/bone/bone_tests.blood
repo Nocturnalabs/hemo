@@ -1,0 +1,96 @@
+namespace hemo
+
+/// 16-bit mono sound at `EAR` samples a second: one wave of `hz` and `size`, from 0 to 1.
+priv fn hum(mut pcm: Vec<u8>, hz: f32, size: f32, samples: u64) {
+    for i in 0..samples {
+        let x = std.f32.sin(i.to_f32() * hz * 6.2831855 / EAR.to_f32()) * size * 32000.0
+        let n = x.to_i32()
+        little(mut pcm, (if n < 0 { n + 65536 } else { n }).to_u64(), 2)
+    }
+}
+
+test "the mouth opens with the voice and closes in the silence" {
+    let pcm: Vec<u8> = []
+    hum(mut pcm, 800.0, 0.0, 4000)
+    hum(mut pcm, 800.0, 0.1, 4000)
+    hum(mut pcm, 800.0, 0.0, 4000)
+    let mouths = lip_read(pcm)
+    assert mouths.len() == 150
+    assert mouths[40].open < 0.01
+    assert mouths[75].open > 0.95
+    assert mouths[140].open < 0.05
+}
+
+test "a dull voice rounds the mouth and a bright one stretches it" {
+    let pcm: Vec<u8> = []
+    hum(mut pcm, 350.0, 0.3, 8000)
+    hum(mut pcm, 1300.0, 0.3, 8000)
+    let mouths = lip_read(pcm)
+    assert mouths[80].wide < 0.2
+    assert mouths[180].wide > 0.8
+    assert lip_read([]).len() == 0
+}
+
+test "a foot holds still on the ground while the body walks over it" {
+    // The body moves `STEP` per step, so a planted foot moves back just as much.
+    for i in 0..9u64 {
+        let steps = i.to_f32() * 0.1
+        let foot = foot_at(steps)
+        assert foot.y == 0.0
+        assert std.f32.abs(foot.x + steps * STEP - STEP * 0.5) < 0.01
+    }
+    assert foot_at(1.5).y > 10.0
+}
+
+test "blinks are short and everyone has their own" {
+    let shut: u64 = 0
+    let same: u64 = 0
+    for i in 0..3000u64 {
+        let t = i.to_f32() / 100.0
+        if blink(t, 1) < 0.5 {
+            shut += 1
+            if blink(t, 2) < 0.5 { same += 1 }
+        }
+    }
+    assert shut > 50 && shut < 150
+    assert same < shut / 2
+}
+
+test "moods mix" {
+    let half = Face.mix(Face.happy(), Face.sad(), 0.5)
+    assert std.f32.abs(half.smile - 0.05) < 0.001
+    assert Face.mix(Face.happy(), Face.sad(), 0.0).smile == 1.0
+}
+
+@derive(Copy)
+priv struct Talk { listed: bool }
+
+impl Film for Talk {
+    fn reel(film: Talk) -> Reel { Reel { w: 64, h: 64, fps: 30, frames: 60 } }
+    fn voices(film: Talk) -> Vec<str> { if film.listed { ["out/.clips/talk.wav"] } else { [] } }
+    fn draw(film: Talk, mut f: Frame) {
+        f.scene("talk", 15.0, 45.0) { mut s =>
+            let mouth = s.say("out/.clips/talk.wav", Cut {})
+            s.canvas.clear(Color { r: mouth.open, g: 0.0, b: 0.0 })
+        }
+    }
+}
+
+test "a voice plays and moves the mouth at the same time" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        std.sys.Fs.make_dir_all("out/.clips")?
+        let made = run_tool(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "aevalsrc='0.5*sin(5000*t)*gte(t,0.5)':s=44100:d=1", "out/.clips/talk.wav"])?
+        assert made.status is .Code(0)
+        let voice = Voice.load()?
+        let files = Album.new()
+        files.load_voices(Talk { listed: true }.voices())?
+        let album = Shared.new(move files)
+        defer Shared.release(move album)
+        // The scene starts at frame 15, and the tone half a second later.
+        for (n, open) in [(20u64, false), (28, false), (34, true), (44, true), (55, false)] {
+            let pixels = render_frame(Talk { listed: true }, voice, album, n, 1)?
+            assert (pixels[0] > 180) == open
+            assert (pixels[0] < 20) != open
+        }
+    }
+}

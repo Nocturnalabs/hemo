@@ -1,0 +1,193 @@
+/// Small Talk: two drawn people find out that they can speak.
+namespace small_talk
+
+priv const MIRA: str = "films/small-talk/assets/mira.mp3"
+priv const BO: str = "films/small-talk/assets/bo.mp3"
+priv const WORDS: str = "films/small-talk/assets/words.srt"
+priv const INK: u32 = 0x181320
+/// Where the ground is, how tall people are, and where they stand.
+priv const FLOOR: f32 = 950.0
+priv const TALL: f32 = 470.0
+priv const MIRA_X: f32 = 205.0
+priv const BO_X: f32 = 520.0
+
+@derive(Copy)
+pub struct SmallTalk {}
+
+impl hemo.Film for SmallTalk {
+    fn reel(film: SmallTalk) -> hemo.Reel { hemo.Reel { w: 720, h: 1280, fps: 30, frames: 435 } }
+
+    fn voices(film: SmallTalk) -> Vec<str> { [MIRA, BO] }
+
+    fn captions(film: SmallTalk) -> Vec<str> { [WORDS] }
+
+    fn draw(film: SmallTalk, mut f: hemo.Frame) {
+        let t = f.seconds()
+        let she = f.say(MIRA, hemo.Cut {})
+        let he = f.say(BO, hemo.Cut {})
+        let shot = camera(t)
+        let (w, h) = (f.w, f.h)
+        sky(mut f)
+        // Far things move less than near ones, which gives the flat drawings depth.
+        layer(mut f, shot, 0.15) { mut g => hills(mut g, 690.0, 0x8fb7a8, 3) }
+        layer(mut f, shot, 0.35) { mut g => hills(mut g, 770.0, 0x5f9686, 8) }
+        layer(mut f, shot, 0.7) { mut g => trees(mut g) }
+        layer(mut f, shot, 1.0) { mut g =>
+            ground(mut g)
+            g.actor(mira(), hemo.lerp(-150.0, MIRA_X, walk(t)), FLOOR, TALL, mira_acts(t, she))
+            g.actor(bo(), BO_X, FLOOR + 12.0, TALL, bo_acts(t, he))
+        }
+        f.canvas.fill(hemo.Path.rect(0.0, h * 0.8, w, h * 0.2, 0.0), .Linear { from: hemo.pt(0.0, h * 0.8), to: hemo.pt(0.0, h), a: hemo.hex(INK).fade(0.0), b: hemo.hex(INK).fade(0.55) })
+        f.captions(WORDS, hemo.Caption { size: 76.0, bottom: 0.9, back: hemo.hex(INK).fade(0.85) })
+        ending(mut f, t)
+    }
+}
+
+priv fn mira() -> hemo.Actor { hemo.Actor { hair: .Bob, shirt: hemo.hex(0xd9505c), hair_color: hemo.hex(0xe0a63c), seed: 3 } }
+priv fn bo() -> hemo.Actor { hemo.Actor { hair: .Beanie, skin: hemo.hex(0xb87a52), shirt: hemo.hex(0x3b7f8c), hair_color: hemo.hex(0xe2b23e), seed: 8 } }
+
+/// Goes from 0 to 1 at second `at`, with a little swing.
+priv fn to(t: f32, at: f32) -> f32 { hemo.spring(t, 1.0, at, 0.3, 0.25) }
+
+/// From 0 to 1 while Mira walks in.
+priv fn walk(t: f32) -> f32 { hemo.interpolate(t, 0.0, 1.75, 0.0, 1.0) }
+
+/// Bo jumps when he hears her.
+priv fn hop(t: f32) -> f32 {
+    let u = hemo.clamp01((t - 2.15) / 0.34)
+    4.0 * u * (1.0 - u)
+}
+
+priv fn mira_acts(t: f32, mouth: hemo.Mouth) -> hemo.Act {
+    let along = walk(t)
+    let hands = hemo.Hands.mix(hemo.Hands.rest(), hemo.Hands.wave(t), to(t, 1.7) - to(t, 3.1))
+    hands = hemo.Hands.mix(hands, hemo.Hands.shrug(), to(t, 5.4) - to(t, 7.4))
+    hands = hemo.Hands.mix(hands, hemo.Hands.think(), to(t, 8.8) - to(t, 9.8))
+    hands = hemo.Hands.mix(hands, hemo.Hands.hips(), to(t, 9.9))
+    let face = hemo.Face.mix(hemo.Face.calm(), hemo.Face.happy(), to(t, 1.6))
+    face = hemo.Face.mix(face, hemo.Face.smug(), to(t, 3.6))
+    face = hemo.Face.mix(face, hemo.Face.happy(), to(t, 6.0))
+    face = hemo.Face.mix(face, hemo.Face.bored(), to(t, 9.2))
+    face = hemo.Face.mix(face, hemo.Face.shocked(), to(t, 12.3))
+    face.gape = face.gape * (1.0 - to(t, 1.9) + to(t, 12.3))
+    let out = to(t, 12.1)
+    hemo.Act {
+        face, mouth, hands
+        turn: hemo.lerp(0.75, hemo.lerp(0.45, 0.0, out), to(t, 1.7))
+        look: hemo.pt(0.35 * (1.0 - out), -0.75 * out)
+        tilt: 5.0 * (to(t, 6.1) - to(t, 7.2)) - 4.0 * (to(t, 9.2) - to(t, 12.1))
+        squash: -0.05 * mouth.open
+        walked: along * (MIRA_X + 150.0)
+        walking: 1.0 - hemo.interpolate(t, 1.45, 1.75, 0.0, 1.0)
+    }
+}
+
+priv fn bo_acts(t: f32, mouth: hemo.Mouth) -> hemo.Act {
+    let hands = hemo.Hands.mix(hemo.Hands.watch(), hemo.Hands.rest(), to(t, 2.1))
+    hands = hemo.Hands.mix(hands, hemo.Hands.shrug(), to(t, 4.2) - to(t, 5.3))
+    hands = hemo.Hands.mix(hands, hemo.Hands.think(), to(t, 8.2) - to(t, 11.9))
+    let face = hemo.Face.mix(hemo.Face.bored(), hemo.Face.shocked(), to(t, 2.15))
+    face = hemo.Face.mix(face, hemo.Face.sad(), to(t, 5.2))
+    face = hemo.Face.mix(face, hemo.Face.happy(), to(t, 7.0))
+    face = hemo.Face.mix(face, hemo.Face.smug(), to(t, 8.2))
+    face = hemo.Face.mix(face, hemo.Face.shocked(), to(t, 12.1))
+    let out = to(t, 11.9)
+    let up = hop(t)
+    hemo.Act {
+        face, mouth, hands
+        turn: hemo.lerp(hemo.lerp(0.1, -0.5, to(t, 2.1)), 0.0, out)
+        look: hemo.pt(-0.35 * (1.0 - out) * to(t, 2.1), 0.7 * (1.0 - to(t, 2.1)) - 0.75 * out)
+        tilt: 6.0 * (to(t, 8.3) - to(t, 11.9))
+        // He crouches, stretches in the air, and lands.
+        jump: 46.0 * up
+        squash: 0.3 * (pulse(t, 2.08) + pulse(t, 2.56)) - 0.16 * up - 0.05 * mouth.open
+    }
+}
+
+/// A short bump around second `at`.
+priv fn pulse(t: f32, at: f32) -> f32 { hemo.clamp01(1.0 - std.f32.abs(t - at) / 0.1) }
+
+/// What the camera looks at, and how closely.
+@derive(Copy)
+priv struct Shot { x: f32, y: f32, zoom: f32 }
+
+/// Cuts between a wide shot and close ones, and always drifts a little.
+priv fn camera(t: f32) -> Shot {
+    let wide = Shot { x: 360.0, y: 640.0, zoom: 1.0 + 0.012 * t }
+    if t < 3.8 { return wide }
+    if t < 5.3 { return Shot { x: 500.0, y: 690.0, zoom: 1.62 + 0.05 * (t - 3.8) } }
+    if t < 7.9 { return Shot { x: 230.0, y: 690.0, zoom: 1.55 + 0.45 * hemo.ease(t, 6.35, 7.0, 0.0, 1.0, motion.Ease.CubicInOut) } }
+    if t < 9.8 { return Shot { x: 495.0, y: 690.0, zoom: 1.66 + 0.04 * (t - 7.9) } }
+    if t < 12.0 { return Shot { x: 235.0, y: 690.0, zoom: 1.6 + 0.05 * (t - 9.8) } }
+    Shot { x: 360.0, y: 660.0, zoom: 1.08 + 0.1 * to(t, 12.1) }
+}
+
+/// Draws things that the camera moves past; `near` is 0 for the horizon and 1 for the people.
+priv fn layer(mut f: hemo.Frame, shot: Shot, near: f32, body: (mut hemo.Frame) -> ()) {
+    let zoom = 1.0 + (shot.zoom - 1.0) * near
+    let x = 360.0 + (shot.x - 360.0) * near
+    let y = 640.0 + (shot.y - 640.0) * near
+    f.group(hemo.Pose { x: 360.0 - x * zoom, y: 640.0 - y * zoom, scale: zoom }) { mut g => body(mut g) }
+}
+
+priv fn sky(mut f: hemo.Frame) {
+    let (w, h) = (f.w, f.h)
+    f.canvas.fill(hemo.Path.rect(0.0, 0.0, w, h, 0.0), .Linear { from: hemo.pt(0.0, 0.0), to: hemo.pt(0.0, 760.0), a: hemo.hex(0x6fb7d6), b: hemo.hex(0xfbe3b4) })
+    f.canvas.fill(hemo.Path.circle(560.0, 250.0, 190.0), .Radial { center: hemo.pt(560.0, 250.0), radius: 190.0, a: hemo.hex(0xfff3c9).fade(0.75), b: hemo.hex(0xfff3c9).fade(0.0) })
+    f.canvas.fill(hemo.Path.circle(560.0, 250.0, 62.0), .Solid(hemo.hex(0xfff6d8)))
+    for i in 0..3u32 {
+        let x = hemo.random(i + 5) * 900.0 + f.now * (0.25 + 0.12 * i.to_f32()) - 160.0
+        let y = 150.0 + i.to_f32() * 130.0
+        for k in 0..4u32 {
+            let r = 26.0 + 20.0 * hemo.random(i * 7 + k)
+            f.canvas.fill(hemo.Path.circle(x + k.to_f32() * 38.0, y - r * 0.4, r), .Solid(hemo.hex(0xfffaf0)))
+        }
+    }
+}
+
+priv fn hills(mut f: hemo.Frame, y: f32, color: u32, seed: u32) {
+    let p = hemo.Path.new()
+    p.move_to(-400.0, 1400.0)
+    p.line_to(-400.0, y)
+    for i in 0..6u32 {
+        let x = -400.0 + i.to_f32() * 260.0
+        p.quad_to(x + 130.0, y - 60.0 - 130.0 * hemo.random(seed + i), x + 260.0, y)
+    }
+    p.line_to(1160.0, 1400.0)
+    p.close()
+    f.canvas.fill(p, .Solid(hemo.hex(color)))
+}
+
+priv fn trees(mut f: hemo.Frame) {
+    f.canvas.fill(hemo.Path.rect(-400.0, 838.0, 1520.0, 500.0, 0.0), .Solid(hemo.hex(0x3f7a5f)))
+    for (x, s) in [(-120.0f32, 1.1f32), (20.0, 0.8), (345.0, 1.0), (640.0, 1.25), (800.0, 0.85)] {
+        let sway = std.f32.sin(f.now * 0.045 + x) * 1.2
+        f.group(hemo.Pose { x, y: 850.0, scale: s, rotate: sway }) { mut g =>
+            g.canvas.fill(hemo.Path.rect(-9.0, -110.0, 18.0, 115.0, 5.0), .Solid(hemo.hex(0x5a4038)))
+            for (cx, cy, r) in [(0.0f32, -190.0f32, 66.0f32), (-44.0, -140.0, 50.0), (44.0, -140.0, 50.0)] {
+                g.canvas.fill(hemo.Path.circle(cx, cy, r), .Solid(hemo.hex(0x2f6650)))
+            }
+            g.canvas.fill(hemo.Path.circle(-16.0, -204.0, 36.0), .Solid(hemo.hex(0x3d7c60)))
+        }
+    }
+}
+
+priv fn ground(mut f: hemo.Frame) {
+    f.canvas.fill(hemo.Path.rect(-400.0, 872.0, 1520.0, 700.0, 0.0), .Solid(hemo.hex(0xd9b98c)))
+    f.canvas.fill(hemo.Path.rect(-400.0, 866.0, 1520.0, 10.0, 0.0), .Solid(hemo.hex(0xb08d62)))
+    for i in 0..26u32 {
+        let x = hemo.random(i * 3) * 1100.0 - 200.0
+        let y = 895.0 + hemo.random(i * 3 + 1) * 360.0
+        f.canvas.fill(hemo.Path.rect(x, y, 18.0 + 46.0 * hemo.random(i * 3 + 2), 5.0, 2.5), .Solid(hemo.hex(0xc29f71)))
+    }
+}
+
+priv fn ending(mut f: hemo.Frame, t: f32) {
+    if t < 12.7 { return }
+    let (now, fps) = (f.now, f.fps)
+    let x = (f.w - f.voice.measure("hemo did.", hemo.Type { size: 104.0, weight: .Bold })) / 2.0
+    f.text_each("hemo did.", x, 330.0, hemo.Type { size: 104.0, weight: .Bold }, .Solid(hemo.hex(INK))) { i =>
+        let p = hemo.spring(now, fps, 382.0 + i.to_f32() * 1.5, 0.4, 0.35)
+        hemo.Pose { y: (1.0 - p) * 60.0, alpha: hemo.clamp01(p) }
+    }
+}
