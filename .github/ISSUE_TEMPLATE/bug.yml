@@ -1,23 +1,23 @@
-name: Ada yang sakit
-description: Laporkan bug atau hasil gambar yang salah
+name: Something hurts
+description: Report a bug or a picture that comes out wrong
 labels: [bug]
 body:
   - type: textarea
-    id: gejala
+    id: symptoms
     attributes:
-      label: Gejala
-      description: Apa yang terjadi, dan apa yang seharusnya terjadi? Lampirkan frame PNG jika gambarnya salah.
+      label: Symptoms
+      description: What happens, and what should happen? Attach a PNG frame if the picture is wrong.
     validations: {required: true}
   - type: textarea
-    id: ulang
+    id: reproduce
     attributes:
-      label: Cara mengulangnya
-      description: Perintah yang dijalankan dan kode film sekecil mungkin.
+      label: How to reproduce it
+      description: The command you ran and the smallest film that shows the problem.
       render: rust
     validations: {required: true}
   - type: input
-    id: sistem
+    id: system
     attributes:
-      label: Sistem
+      label: System
       placeholder: Windows 11, Blood 0.0.30, FFmpeg 8.1
     validations: {required: true}

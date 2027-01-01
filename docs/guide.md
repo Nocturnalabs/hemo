@@ -1,0 +1,102 @@
+# hemo guide
+
+## Studio
+
+```powershell
+.\studio.ps1 first_beat
+.\studio.ps1 first_beat -Audio song.mp3 -Port 5000
+```
+
+The script opens `http://127.0.0.1:4477` and rebuilds the film whenever you save code or a file it uses.
+The page refreshes and keeps your place. If a build fails, the last working version stays on screen.
+Press Ctrl+C to stop.
+
+| Action | How |
+|---|---|
+| Play or pause | Space |
+| Move 1 or 10 frames | Arrow keys, or Shift + arrow keys |
+| Go to the start or end | Home, End |
+| Play one scene only | Click the scene; Esc returns to the whole film |
+| Turn looping on or off | L |
+
+A thin red line on the timeline marks the frames that are ready. For a heavy film, lower the
+resolution (**Resolusi**; the studio's labels are still in Indonesian). Only this computer can open
+the studio.
+
+Outside Windows, run `out/first-beat --studio` after building, and rebuild by hand.
+
+## Export
+
+```sh
+blood build first_beat.main -o out/first-beat.exe
+
+out/first-beat.exe -o out/first-beat.mp4              # the whole film
+out/first-beat.exe --still 100 -o out/frame.png       # one frame
+out/first-beat.exe -o out/smooth.mp4 --blur 8         # with motion blur
+out/first-beat.exe -o out/song.mp4 --audio song.mp3   # with audio
+```
+
+An existing output file is overwritten.
+
+## Docker
+
+Build the image once. It contains Blood, Clang and FFmpeg.
+
+```powershell
+docker build -t hemo .
+docker run --rm -v "${PWD}/films:/hemo/films" -v "${PWD}/out:/hemo/out" hemo kopi-senja --blur 8
+```
+
+The result is `out/kopi-senja.mp4`, or a PNG with `--still N`. The font inside is DejaVu Sans, so text
+looks different from a render on Windows. The studio is not available through Docker.
+
+## Pictures
+
+Save a logo, photo or screenshot in `films/<name>/assets/`, list it in `pictures`, and draw it with
+`f.image`:
+
+```rust
+impl hemo.Film for Promo {
+    fn pictures(film: Promo) -> Vec<str> { ["films/promo/assets/logo.png"] }
+
+    fn draw(film: Promo, mut f: hemo.Frame) {
+        f.image("films/promo/assets/logo.png", 540.0, 260.0, 200.0, 200.0, hemo.Look { fit: .Contain })
+    }
+}
+```
+
+PNG, JPEG, WebP, BMP and GIF work, up to 64 megapixels. Phone photos are turned upright for you. Run
+the film from the root of the repo, because picture paths start there.
+
+## Subtitles
+
+Save an SRT or WebVTT file (UTF-8) in `films/<name>/assets/`, list it in `captions`, and call
+`f.captions` last, so nothing covers it:
+
+```rust
+impl hemo.Film for Promo {
+    fn captions(film: Promo) -> Vec<str> { ["films/promo/assets/promo.srt"] }
+
+    fn draw(film: Promo, mut f: hemo.Frame) {
+        f.captions("films/promo/assets/promo.srt", hemo.Caption {})
+    }
+}
+```
+
+Times count from the start of the film, also inside a `scene`. Long lines wrap and balance by
+themselves. Set the size, position and colors with `hemo.Caption`.
+
+## Fonts
+
+hemo uses a system font (Segoe UI on Windows). Choose other TrueType files with `HEMO_FONT` and
+`HEMO_FONT_BOLD`. Two computers give identical renders only with the same font.
+
+## Current limits
+
+- The studio shows films without motion blur.
+- Video clips cannot be used as source material. A GIF shows only its first frame.
+- HEIC photos from an iPhone must be converted to JPEG first.
+- Group opacity applies to each shape, so overlapping shapes show through each other while fading.
+- Text runs left to right and breaks at spaces, without ligatures or emoji. TrueType (`glyf`) fonts only.
+- Subtitles ignore styles and positions from their file, such as italics or colors.
+- Blood is pre-alpha, so `workspace.blood` pins the compiler version.

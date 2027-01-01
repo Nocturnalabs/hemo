@@ -1,0 +1,31 @@
+# Push a tag such as v0.2.0 to publish a GitHub release with that version's part of CHANGELOG.md.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Match the tag with the engine version and the changelog
+        run: |
+          grep -q "version: \"${TAG#v}\"" engine/package.blood
+          mkdir -p out
+          sh .github/notes.sh "${TAG#v}" > out/notes.md
+      - name: Check
+        run: docker build --target test .
+      - name: Render Kopi Senja
+        run: |
+          docker build -t hemo .
+          docker run --rm -v "$PWD/out:/hemo/out" hemo kopi-senja
+          test -s out/kopi-senja.mp4
+      - name: Publish
+        run: |
+          gh release create "$TAG" --verify-tag --title "hemo ${TAG#v}" --notes-file out/notes.md out/kopi-senja.mp4

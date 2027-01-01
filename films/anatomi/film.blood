@@ -24,12 +24,12 @@ impl hemo.Film for Anatomi {
         voice(mut f)
         eyes(mut f)
         heart(mut f)
-        label(mut f, -1.0, 186.0, hemo.pt(584.0, 186.0), "eye", "studio pratinjau")
-        label(mut f, -1.0, 387.0, hemo.pt(460.0, 387.0), "skin", "bentuk dan warna")
-        label(mut f, -1.0, 560.0, hemo.pt(478.0, 560.0), "muscle", "gerak dan pegas")
-        label(mut f, 1.0, 262.0, hemo.pt(672.0, 306.0), "voice", "teks dan font")
-        label(mut f, 1.0, 430.0, hemo.pt(716.0, 448.0), "heart", "waktu dan adegan")
-        label(mut f, 1.0, 604.0, hemo.pt(806.0, 604.0), "vein", "ekspor MP4")
+        label(mut f, -1.0, 186.0, hemo.pt(584.0, 186.0), "eye", "live studio")
+        label(mut f, -1.0, 387.0, hemo.pt(460.0, 387.0), "skin", "shapes and color")
+        label(mut f, -1.0, 560.0, hemo.pt(478.0, 560.0), "muscle", "motion and springs")
+        label(mut f, 1.0, 262.0, hemo.pt(672.0, 306.0), "voice", "text and subtitles")
+        label(mut f, 1.0, 430.0, hemo.pt(716.0, 448.0), "heart", "time and scenes")
+        label(mut f, 1.0, 604.0, hemo.pt(806.0, 604.0), "vein", "MP4 export")
     }
 }
 

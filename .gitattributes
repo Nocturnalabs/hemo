@@ -3,3 +3,4 @@
 *.mp4 binary
 *.webp binary
 docker/hemo text eol=lf
+*.sh text eol=lf

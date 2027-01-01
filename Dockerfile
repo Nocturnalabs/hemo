@@ -40,7 +40,7 @@ COPY --from=render /hemo/out/first-beat.mp4 /
 
 FROM body
 LABEL org.opencontainers.image.source="https://github.com/achmdfzn/hemo" \
-      org.opencontainers.image.description="Engine video yang punya organ: kode masuk, MP4 keluar." \
+      org.opencontainers.image.description="A video engine with organs: code goes in, MP4 comes out." \
       org.opencontainers.image.licenses="MIT"
 COPY LICENSE ./
 COPY docker/hemo /usr/local/bin/hemo

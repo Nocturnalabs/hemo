@@ -1,43 +1,43 @@
-# API hemo
+# hemo API
 
 | Remotion | hemo |
 |---|---|
-| `<Composition>` | `impl hemo.Film` dan `hemo.Reel { w, h, fps, frames }` |
-| `useCurrentFrame()` | `f.now` (dimulai lagi dari 0 di tiap sequence) |
+| `<Composition>` | `impl hemo.Film` and `hemo.Reel { w, h, fps, frames }` |
+| `useCurrentFrame()` | `f.now` (restarts at 0 in every sequence) |
 | `<Sequence from durationInFrames>` | `f.sequence(from, len) { mut s => ... }` |
-| `<Sequence name="...">` | `f.scene("nama", from, len) { mut s => ... }` |
-| `interpolate()` dengan clamp | `hemo.interpolate(t, t0, t1, a, b)` |
-| `interpolate()` dengan easing | `hemo.ease(t, t0, t1, a, b, motion.Ease.glide())` |
+| `<Sequence name="...">` | `f.scene("name", from, len) { mut s => ... }` |
+| `interpolate()` with clamp | `hemo.interpolate(t, t0, t1, a, b)` |
+| `interpolate()` with easing | `hemo.ease(t, t0, t1, a, b, motion.Ease.glide())` |
 | `spring()` | `hemo.spring(now, fps, start, seconds, bounce)` |
 | `random(seed)` | `hemo.random(seed)` |
-| `<Img src>` | `f.image(file, x, y, w, h, hemo.Look { ... })`, dengan file terdaftar di `pictures` |
-| `parseSrt()` dan komponen caption | `f.captions(file, hemo.Caption { ... })`, dengan file terdaftar di `captions` |
-| CSS `transform` dan `opacity` | `f.group(hemo.Pose { x, y, scale, rotate, alpha }) { mut g => ... }` |
+| `<Img src>` | `f.image(file, x, y, w, h, hemo.Look { ... })`, with the file listed in `pictures` |
+| `parseSrt()` and a caption component | `f.captions(file, hemo.Caption { ... })`, with the file listed in `captions` |
+| CSS `transform` and `opacity` | `f.group(hemo.Pose { x, y, scale, rotate, alpha }) { mut g => ... }` |
 | SVG `stroke-dashoffset` | `f.canvas.stroke(path, width, paint, from, to)` |
 | `npx remotion still` | `--still N` |
-| `npx remotion studio` | `.\studio.ps1 nama_film` atau `--studio` |
+| `npx remotion studio` | `.\studio.ps1 film_name` or `--studio` |
 
-Timeline studio menampilkan `sequence` dan `scene` terluar yang dipanggil saat frame 0 digambar.
-Panggil semuanya tanpa syarat `if`, supaya tidak ada yang hilang dari timeline.
+The studio's timeline shows the outermost `sequence` and `scene` calls made while drawing frame 0. Call
+them all without an `if`, so none goes missing from the timeline.
 
-## Menggambar
+## Drawing
 
-- `f.canvas.clear(color)` mengisi seluruh layar.
-- `f.canvas.fill(path, paint)` mengisi bentuk. `Path.rect`, `Path.circle`, atau rangkai sendiri
-  dengan `move_to`, `line_to`, `quad_to`, `cubic_to`, dan `close`.
-- `f.image(file, x, y, w, h, look)` menggambar foto atau logo ke dalam kotak. `hemo.Look` berisi
-  `fit` (`.Cover` memenuhi kotak, `.Contain` menampilkan semuanya), `corner`, `zoom`, `focus_x`, dan
-  `focus_y`. `f.image_size(file)` memberi ukuran aslinya.
-- `f.glow { mut g => ... }` menggambar dengan cahaya aditif.
-- `Paint` bisa `.Solid(color)`, `.Linear { from, to, a, b }`, atau `.Radial { center, radius, a, b }`.
-- `f.text(words, x, y, type, paint)` menaruh garis dasar teks di `y`.
-- `f.text_block(words, x, y, width, type, paint)` memotong teks otomatis selebar `width` dan memberi
-  jumlah barisnya. Jarak baris diatur lewat `leading` di `hemo.Type`.
-- `f.captions(file, look)` menampilkan subtitle SRT atau WebVTT sesuai waktu film. `hemo.Caption`
-  berisi `size`, `bottom`, `width`, `weight`, `color`, dan `back`.
-- `f.text_each(words, x, y, type, paint) { i => Pose { ... } }` menggerakkan tiap huruf.
+- `f.canvas.clear(color)` fills the whole frame.
+- `f.canvas.fill(path, paint)` fills a shape. Use `Path.rect`, `Path.circle`, or build your own with
+  `move_to`, `line_to`, `quad_to`, `cubic_to` and `close`.
+- `f.image(file, x, y, w, h, look)` draws a photo or logo into a box. `hemo.Look` has `fit` (`.Cover`
+  fills the box, `.Contain` shows everything), `corner`, `zoom`, `focus_x` and `focus_y`.
+  `f.image_size(file)` gives the original size.
+- `f.glow { mut g => ... }` draws with additive light.
+- `Paint` is `.Solid(color)`, `.Linear { from, to, a, b }` or `.Radial { center, radius, a, b }`.
+- `f.text(words, x, y, type, paint)` puts the text's baseline at `y`.
+- `f.text_block(words, x, y, width, type, paint)` wraps text at `width` and returns the number of
+  lines. Set the line spacing with `leading` in `hemo.Type`.
+- `f.captions(file, look)` shows SRT or WebVTT subtitles in time with the film. `hemo.Caption` has
+  `size`, `bottom`, `width`, `weight`, `color` and `back`.
+- `f.text_each(words, x, y, type, paint) { i => Pose { ... } }` moves every letter.
 
-## Aturan penting
+## The one rule
 
-`draw` tidak boleh bergantung pada jam, angka acak sungguhan, atau frame sebelumnya. Frame dirender
-paralel dan tidak berurutan, jadi semua gerak harus dihitung dari `f.now`.
+`draw` must not depend on a clock, real randomness, or an earlier frame. Frames render in parallel and
+out of order, so compute all motion from `f.now`.

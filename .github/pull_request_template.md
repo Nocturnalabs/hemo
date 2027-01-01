@@ -1,9 +1,9 @@
-## Apa yang berubah
+## What changed
 
-<!-- Satu atau dua kalimat. Untuk perubahan gambar, lampirkan frame sebelum dan sesudahnya. -->
+<!-- One or two sentences. If it changes how things look, attach a frame from before and after. -->
 
-## Sudah diperiksa
+## Checked
 
-- [ ] `blood check` dan `blood test --engine native` lolos
-- [ ] Film terkait sudah dirender dan hasilnya dilihat
-- [ ] README atau `docs/` diperbarui jika cara pakainya berubah
+- [ ] `blood check` and `blood test --engine native` pass
+- [ ] I rendered the films it affects and looked at the result
+- [ ] README, `docs/` and `CHANGELOG.md` are updated if users will notice the change

@@ -3,10 +3,10 @@
 set -eu
 film=${1:-}
 case "$film" in
-    ''|-*|*[!a-z0-9-]*) echo "pakai: hemo <nama-film> [--still N] [--blur N] [--audio FILE]" >&2; exit 2 ;;
+    ''|-*|*[!a-z0-9-]*) echo "usage: hemo <film> [--still N] [--blur N] [--audio FILE]" >&2; exit 2 ;;
 esac
 shift
-[ -d "/hemo/films/$film" ] || { echo "hemo: films/$film tidak ada di dalam container" >&2; exit 1; }
+[ -d "/hemo/films/$film" ] || { echo "hemo: films/$film is not in the container" >&2; exit 1; }
 
 kind=mp4
 for word in "$@"; do case "$word" in --still|--still=*) kind=png ;; esac; done
