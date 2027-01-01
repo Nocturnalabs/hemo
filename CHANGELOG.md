@@ -2,6 +2,16 @@
 
 What each version of hemo added, changed or fixed.
 
+## 0.8.1 - 2027-01-02
+
+### Fixed
+
+- A character with a very large `seed` no longer stops the export (BUG-010).
+- A sound or clip that skips less than a ten-thousandth of a second no longer stops the export (BUG-006).
+- The studio works on port 80 (BUG-007).
+- A bookcase wider than about 5 is full of books up to its right end (BUG-011).
+- The message about a film that is too large names the size limit (BUG-008).
+
 ## 0.8.0 - 2027-01-02
 
 ### New

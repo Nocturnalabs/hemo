@@ -1,7 +1,7 @@
 # State
 
-- Cycle: 3 (2027-01-02, mode FEATURE: IDEA-002; no audit)
-- Version: 0.8.0
+- Cycle: 4 (2027-01-02, mode MAINTENANCE)
+- Version: 0.8.1
 
 ## Areas
 
@@ -12,8 +12,8 @@
 | `engine/voice` sound, subtitles, text | Cycle 1 | |
 | `engine/eye` studio | Cycle 1 | The page has no automatic tests |
 | `engine/heart`, `engine/muscle` | Cycle 1 | Read only; nothing found |
-| `engine/bone` characters, `engine/bone/speech.blood` | Never | |
-| `engine/lung` cameras, worlds, rooms, weather | Never | |
+| `engine/bone` characters, `engine/bone/speech.blood` | Cycle 4 | 1500 characters with random looks and poses did no harm |
+| `engine/lung` cameras, worlds, rooms, weather | Cycle 4 | 500 random worlds and cameras did no harm |
 | `.claude/skills`, `docker`, `studio.ps1` | Never | |
 
 ## Commands
@@ -28,8 +28,9 @@
 - End of cycle 1: 91 tests passed, the same 25 lint notes, all seven films byte-identical.
 - End of cycle 2: 93 tests passed on Windows and Linux, the same 25 lint notes, all seven films byte-identical.
 - End of cycle 3: 94 tests passed on Windows and Linux, the same 25 lint notes, all seven films byte-identical.
+- End of cycle 4: 97 tests passed on Windows and Linux, the same 25 lint notes, all seven films byte-identical.
 
 ## Next
 
-- Audit `engine/bone/speech.blood`, then the rest of `engine/bone` and `engine/lung`.
-- Fix the small open bugs BUG-006, BUG-007 and BUG-008.
+- Decide on BUG-012 and BUG-013, then fix BUG-014.
+- Audit `.claude/skills`, `docker` and `studio.ps1`.

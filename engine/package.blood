@@ -1,7 +1,7 @@
 /// `hemo`: a programmatic video engine. Every frame is a pure function of its number.
 Package {
     name: "hemo"
-    version: "0.8.0"
+    version: "0.8.1"
     caps: [.Env, .Fs, .Process, .Stdio, .Clock, .Scheduler, .Net]
     deps: [
         Dep { name: "motion", source: .Blood },
