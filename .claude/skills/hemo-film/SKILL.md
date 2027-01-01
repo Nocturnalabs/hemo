@@ -44,6 +44,7 @@ Folder names use `-`; the package is the same name with `_`.
 - Text stays at least 5% from the edges, overlaps nothing, and is at least 28 px at 720p
   (48 px at 1080×1920).
 - Nothing bright or the text's own color passes behind it, moving backgrounds included.
+- Subtitles cover nothing important: keep the area above `bottom` clear, for four lines on vertical films.
 - Photos are not stretched, heads and key details are not cropped, and text on a photo has a dark
   or light panel or gradient behind it.
 - Each line stays fully visible long enough to read: 1 second plus 0.3 seconds per word.
@@ -53,7 +54,7 @@ Folder names use `-`; the package is the same name with `_`.
 
 ## What hemo cannot do yet
 
-No video clips, no HEIC photos, no 3D, no blur filter, one line per `text` call, no emoji, TrueType fonts
+No video clips, no HEIC photos, no 3D, no blur filter, no emoji, TrueType fonts
 only. Draw objects from paths, or use picture files the user gives you. Extending the engine is a separate job; ask first.
 
 ## Exporting with more

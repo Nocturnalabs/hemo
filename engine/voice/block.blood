@@ -1,0 +1,62 @@
+/// Voice: text that runs over several lines.
+namespace hemo
+
+/// Splits `words` into lines no wider than `width`, as told by `measure`. Breaks at spaces and at
+/// every newline; a word too long for a line of its own is cut between letters.
+pub fn wrap_with(words: str, width: f32, measure: str -> f32) -> Vec<str> {
+    let out: Vec<str> = []
+    for row in words.split("\n") {
+        let line = ""
+        for word in row.trim().split(" ") {
+            if word.is_empty() { continue }
+            let longer = if line.is_empty() { word.clone() } else { "$line $word" }
+            if measure(longer) <= width {
+                line = move longer
+                continue
+            }
+            if !line.is_empty() { out.push(move line) }
+            line = ""
+            if measure(word) <= width {
+                line = word.clone()
+                continue
+            }
+            for ch in word.chars() {
+                let more = line.clone()
+                std.text.push_scalar(mut more, ch)
+                if !line.is_empty() && measure(more) > width {
+                    out.push(move line)
+                    more = ""
+                    std.text.push_scalar(mut more, ch)
+                }
+                line = move more
+            }
+        }
+        out.push(move line)
+    }
+    out
+}
+
+/// The narrowest width that needs no more lines than `width` does, so the lines come out even.
+pub fn even_width(words: str, width: f32, measure: str -> f32) -> f32 {
+    let lines = wrap_with(words, width, measure).len()
+    let low: f32 = 0.0
+    let high = width
+    for _ in 0..8 {
+        let middle = (low + high) / 2.0
+        if wrap_with(words, middle, measure).len() > lines { low = middle } else { high = middle }
+    }
+    high
+}
+
+/// The lines `Frame.text_block` draws for the same words, width and style.
+pub fn Voice.wrap(v: Voice, words: str, width: f32, style: Type) -> Vec<str> {
+    wrap_with(words, width, { line => v.measure(line, style) })
+}
+
+/// Draws text that wraps at `width` pixels and returns how many lines it took. `x` is the left
+/// edge, center or right edge, by the style's `align`; `y` is the first line's baseline.
+pub fn Frame.text_block(mut f: Frame, words: str, x: f32, y: f32, width: f32, style: Type, paint: Paint) -> u64 {
+    let lines = f.voice.wrap(words, width, style)
+    for i in 0..lines.len() { f.text(lines[i], x, y + i.to_f32() * style.size * style.leading, style, paint) }
+    lines.len()
+}

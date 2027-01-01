@@ -24,7 +24,7 @@ pub fn run<F: Film + std.Shareable>(film: F) -> u8
     try {
         let o = cli.parse<Options>(std.os.args())?
         let voice = Voice.load()?
-        let album = Shared.new(Album.load(film.pictures())?)
+        let album = Shared.new(Album.load(film.pictures(), film.captions())?)
         defer Shared.release(move album)
         if o.studio {
             studio(film, voice, album, o.audio, o.port) catch {
@@ -51,7 +51,8 @@ pub fn run<F: Film + std.Shareable>(film: F) -> u8
         RenderError.NoSuchFrame { last } => complain("the last frame is $last")
         RenderError.Ffmpeg { log } => complain("FFmpeg failed: $log")
         RenderError.BadPicture { name } => complain("cannot read the picture '$name'; use PNG, JPEG, WebP, BMP or GIF, up to 64 megapixels")
-        RenderError.UnlistedPicture { name } => complain("'$name' is drawn but not listed in the film's pictures()")
+        RenderError.BadCaptions { name, line } => complain(if line > 0 { "'$name' has a timing that cannot be read on line $line" } else { "'$name' has no subtitles; save it as SRT or WebVTT in UTF-8" })
+        RenderError.UnlistedFile { name } => complain("'$name' is used but not listed in the film's pictures() or captions()")
         image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit { .. } => complain("the PNG could not be encoded")
     }
 }

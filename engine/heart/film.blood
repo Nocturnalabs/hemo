@@ -16,6 +16,8 @@ pub trait Film {
     fn draw(film: Self, mut f: Frame)
     /// Files that `draw` uses with `f.image`, as paths from where the film is run.
     fn pictures(film: Self) -> Vec<str> { [] }
+    /// SRT or WebVTT files that `draw` uses with `f.captions`.
+    fn captions(film: Self) -> Vec<str> { [] }
 }
 
 /// One moment of a film: the local clock plus the canvas to draw on.
@@ -33,9 +35,11 @@ pub linear struct Frame {
     /// The film's outermost sequences, for the studio's timeline.
     priv scenes: Vec<Scene>
     priv depth: u32
-    /// Shared by all frames, because photos are too big to copy for each one.
+    /// Frames since the film began, whatever the sequence.
+    priv clock: f32
+    /// Pictures and subtitles. Shared by all frames, because photos are too big to copy for each one.
     priv album: Shared<Album>
-    /// The first unlisted picture that `draw` asked for.
+    /// The first unlisted file that `draw` asked for.
     priv lost: str
 }
 

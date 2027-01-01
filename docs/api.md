@@ -11,6 +11,7 @@
 | `spring()` | `hemo.spring(now, fps, start, seconds, bounce)` |
 | `random(seed)` | `hemo.random(seed)` |
 | `<Img src>` | `f.image(file, x, y, w, h, hemo.Look { ... })`, dengan file terdaftar di `pictures` |
+| `parseSrt()` dan komponen caption | `f.captions(file, hemo.Caption { ... })`, dengan file terdaftar di `captions` |
 | CSS `transform` dan `opacity` | `f.group(hemo.Pose { x, y, scale, rotate, alpha }) { mut g => ... }` |
 | SVG `stroke-dashoffset` | `f.canvas.stroke(path, width, paint, from, to)` |
 | `npx remotion still` | `--still N` |
@@ -30,6 +31,10 @@ Panggil semuanya tanpa syarat `if`, supaya tidak ada yang hilang dari timeline.
 - `f.glow { mut g => ... }` menggambar dengan cahaya aditif.
 - `Paint` bisa `.Solid(color)`, `.Linear { from, to, a, b }`, atau `.Radial { center, radius, a, b }`.
 - `f.text(words, x, y, type, paint)` menaruh garis dasar teks di `y`.
+- `f.text_block(words, x, y, width, type, paint)` memotong teks otomatis selebar `width` dan memberi
+  jumlah barisnya. Jarak baris diatur lewat `leading` di `hemo.Type`.
+- `f.captions(file, look)` menampilkan subtitle SRT atau WebVTT sesuai waktu film. `hemo.Caption`
+  berisi `size`, `bottom`, `width`, `weight`, `color`, dan `back`.
 - `f.text_each(words, x, y, type, paint) { i => Pose { ... } }` menggerakkan tiap huruf.
 
 ## Aturan penting

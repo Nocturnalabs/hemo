@@ -92,6 +92,30 @@ f.text_each("Halo", x, y, hemo.Type { size: 90.0 }, paint) { i =>   // i counts 
 `f.voice.measure(words, style)`. A line of Segoe UI Bold is roughly 0.56 × size × letters wide;
 measure anything that might not fit.
 
+Several lines: `y` is the first baseline, `x` is the left edge, center or right edge by `align`, and
+`\n` starts a new line. It returns the line count, to place what comes below.
+
+```rust
+let n = f.text_block(words, x, y, width, hemo.Type { size: 52.0, leading: 1.3 }, paint)
+let below = y + n.to_f32() * 52.0 * 1.3
+```
+
+## Subtitles
+
+```rust
+priv const SRT: str = "films/kopi-senja/assets/kopi.srt"            // SRT or WebVTT, UTF-8
+
+fn captions(film: KopiSenja) -> Vec<str> { [SRT] }                  // in the Film impl, next to draw
+
+f.captions(SRT, hemo.Caption {})                                    // last in draw, so nothing covers it
+```
+
+Cue times count from the start of the film, also inside a scene. `Caption` fields, all optional:
+`size` (pixels), `bottom` and `width` (0 to 1 of the film), `weight`, `color`, `back`. On Reels and
+TikTok use `bottom: 0.8`, above the app's own buttons. Lines wrap and balance by themselves; tags
+such as `<i>` are dropped. Write the SRT yourself from the script when the user has none, but never
+guess the words of a recording.
+
 ## Blood traps
 
 - **Inside a closure, use its own frame.** In `f.group(...) { mut g => ... }` draw with `g`, never `f`.

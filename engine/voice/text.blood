@@ -14,6 +14,8 @@ pub struct Type {
     pub align: Align = Align.Left
     /// Extra space between letters, in pixels.
     pub tracking: f32 = 0.0
+    /// Distance between lines, as a multiple of the size.
+    pub leading: f32 = 1.3
 }
 
 /// The fonts a film speaks with.
@@ -86,7 +88,22 @@ pub fn Voice.letters(v: Voice, words: str, style: Type) -> (Vec<Letter>, f32) {
     (out, width)
 }
 
-pub fn Voice.measure(v: Voice, words: str, style: Type) -> f32 { v.letters(words, style).1 }
+/// The width of `words` on one line, without building their shapes.
+pub fn Voice.measure(v: Voice, words: str, style: Type) -> f32 {
+    let id = if style.weight is .Bold { v.bold } else { v.regular }
+    let .Some(face) = v.store.face(id) else { return 0.0 }
+    let scale = style.size / face.metrics().units_per_em.to_f32()
+    let x: f32 = 0.0
+    let prev: Option<text.font.GlyphId> = .None
+    for ch in words.chars() {
+        let code: u32 = ch
+        let glyph = face.glyph_id(code).unwrap_or(text.font.GlyphId.NOTDEF)
+        if prev is .Some(p) { x += face.kern_advance(p, glyph).to_f32() * scale + style.tracking }
+        x += face.advance_width(glyph).to_f32() * scale
+        prev = .Some(glyph)
+    }
+    x
+}
 
 /// Draws one line of text with its baseline at `y`.
 pub fn Frame.text(mut f: Frame, words: str, x: f32, y: f32, style: Type, paint: Paint) {

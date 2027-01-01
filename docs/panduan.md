@@ -64,6 +64,24 @@ impl hemo.Film for Promo {
 Format yang didukung: PNG, JPEG, WebP, BMP, dan GIF, sampai 64 megapiksel. Foto HP otomatis
 ditegakkan. Jalankan film dari folder utama repo, karena alamat gambarnya dihitung dari sana.
 
+## Subtitle
+
+Simpan file SRT atau WebVTT (UTF-8) di `films/<nama>/assets/`, daftarkan di `captions`, lalu panggil
+`f.captions` paling akhir supaya tidak tertutup:
+
+```rust
+impl hemo.Film for Promo {
+    fn captions(film: Promo) -> Vec<str> { ["films/promo/assets/promo.srt"] }
+
+    fn draw(film: Promo, mut f: hemo.Frame) {
+        f.captions("films/promo/assets/promo.srt", hemo.Caption {})
+    }
+}
+```
+
+Waktunya dihitung dari awal film, juga di dalam `scene`. Baris panjang dipotong otomatis dan dibuat
+seimbang. Ukuran, posisi, dan warnanya bisa diatur lewat `hemo.Caption`.
+
 ## Font
 
 Font bawaan memakai font sistem (Segoe UI di Windows). Ganti dengan file TrueType lain lewat
@@ -75,5 +93,6 @@ Font bawaan memakai font sistem (Segoe UI di Windows). Ganti dengan file TrueTyp
 - Belum bisa memakai klip video sebagai bahan. GIF hanya tampil frame pertamanya.
 - Foto HEIC dari iPhone harus diubah ke JPEG dulu.
 - Opasitas grup diterapkan per bentuk, jadi bentuk yang bertumpuk terlihat tembus saat memudar.
-- Teks satu baris, kiri ke kanan, tanpa ligatur atau emoji. Hanya font TrueType (`glyf`).
+- Teks hanya kiri ke kanan dan dipotong di spasi, tanpa ligatur atau emoji. Hanya font TrueType (`glyf`).
+- Subtitle mengabaikan gaya dan posisi dari filenya, seperti miring atau warna.
 - Blood masih pre-alpha, jadi versi compiler dikunci di `workspace.blood`.

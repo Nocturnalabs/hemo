@@ -24,23 +24,31 @@ pub struct Picture { pub w: u32, pub h: u32, priv levels: Vec<Level> }
 /// RGBA with color already multiplied by alpha.
 priv struct Level { w: u64, h: u64, px: Vec<u8> }
 
-/// The pictures a film declared, by file name.
-pub struct Album { priv names: Vec<str>, priv pictures: Vec<Picture> }
+/// The files a film declared, by name.
+pub struct Album { priv names: Vec<str>, priv pictures: Vec<Picture>, priv scripts: Vec<Script> }
 
-pub fn Album.new() -> Album { Album { names: [], pictures: [] } }
+priv struct Script { name: str, cues: Vec<Cue> }
+
+pub fn Album.new() -> Album { Album { names: [], pictures: [], scripts: [] } }
 
 pub fn Album.add(mut a: Album, name: str, move picture: Picture) {
     a.names.push(name.clone())
     a.pictures.push(move picture)
 }
 
-/// Reads and decodes every file in `names`.
-pub fn Album.load(names: Vec<str>) -> Album needs { std.sys.Fs } fails { RenderError, std.sys.IoError } {
+/// Reads and decodes every picture in `names` and every subtitle file in `captions`.
+pub fn Album.load(names: Vec<str>, captions: Vec<str>) -> Album needs { std.sys.Fs } fails { RenderError, std.sys.IoError } {
     let album = Album.new()
     for name in names {
         let bytes = std.sys.Fs.read(name)?
         let picture = Picture.decode(bytes) catch { _ => fail RenderError.BadPicture { name: name.clone() } }
         album.add(name, move picture)
+    }
+    for name in captions {
+        let bytes = std.sys.Fs.read(name)?
+        let words = bytes.to_str() catch { std.Malformed { .. } => fail RenderError.BadCaptions { name: name.clone(), line: 0 } }
+        let cues = read_cues(words) catch { BadCue { line } => fail RenderError.BadCaptions { name: name.clone(), line } }
+        album.scripts.push(Script { name: name.clone(), cues: move cues })
     }
     album
 }

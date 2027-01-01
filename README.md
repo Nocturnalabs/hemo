@@ -31,7 +31,7 @@ Kode masuk, darah mengalir, MP4 keluar.
 | [`heart`](engine/heart) | Menjaga waktu: frame dan adegan |
 | [`muscle`](engine/muscle) | Menggerakkan: easing dan pegas |
 | [`skin`](engine/skin) | Menggambar: bentuk, warna, foto, dan logo |
-| [`voice`](engine/voice) | Berbicara: teks dan font |
+| [`voice`](engine/voice) | Berbicara: teks, font, dan subtitle |
 | [`eye`](engine/eye) | Melihat: studio dengan timeline |
 | [`vein`](engine/vein) | Mengalirkan: ekspor MP4, PNG, dan audio |
 

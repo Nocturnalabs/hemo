@@ -12,8 +12,10 @@ pub enum RenderError {
     Ffmpeg { log: str }
     /// A picture file is damaged, too large, or not a format hemo reads.
     BadPicture { name: str }
-    /// `draw` used a picture that `pictures` does not list.
-    UnlistedPicture { name: str }
+    /// A subtitle file is not UTF-8, has no subtitles (line 0), or has a bad timing at `line`.
+    BadCaptions { name: str, line: u64 }
+    /// `draw` used a file that neither `pictures` nor `captions` lists.
+    UnlistedFile { name: str }
 }
 
 /// Checks that a reel can become an H.264 video, which needs even sides.
@@ -38,6 +40,7 @@ priv fn draw_at<F: Film>(film: F, voice: Voice, album: Shared<Album>, now: f32, 
         voice: voice.clone()
         scenes: []
         depth: 0
+        clock: now
         album: album.share()
         lost: ""
     }
@@ -57,7 +60,7 @@ pub fn render_frame<F: Film>(film: F, voice: Voice, album: Shared<Album>, number
     let sums: Vec<u32> = []
     for i in 0..taps {
         let Drawn { pixels: px, lost, .. } = draw_at(film, voice, album, number.to_f32() + 0.5 * i.to_f32() / taps.to_f32(), 1)
-        if !lost.is_empty() { fail .UnlistedPicture { name: move lost } }
+        if !lost.is_empty() { fail .UnlistedFile { name: move lost } }
         if taps == 1 { return px }
         if i == 0 { sums = Vec.filled(px.len(), 0) }
         for j in 0..px.len() { sums[j] += px[j].to_u32() }
@@ -107,7 +110,7 @@ pub fn render_video<F: Film + std.Shareable>(film: F, voice: Voice, album: Share
         for shot in frames {
             let px = match shot {
                 .Ok(px) => px
-                .Err(.UnlistedPicture { name }) => { lost = name.clone(); broken = true; break }
+                .Err(.UnlistedFile { name }) => { lost = name.clone(); broken = true; break }
                 .Err(_) => { broken = true; break }
             }
             // A failed write means FFmpeg quit; its log below says why.
@@ -117,6 +120,6 @@ pub fn render_video<F: Film + std.Shareable>(film: F, voice: Voice, album: Share
         std.sys.Stdio.eprintln("hemo: frame $at / ${r.frames}")
     }
     let done = std.sys.PipeChild.close(move child)?
-    if !lost.is_empty() { fail .UnlistedPicture { name: move lost } }
+    if !lost.is_empty() { fail .UnlistedFile { name: move lost } }
     if broken || !(done.status is .Code(0)) { fail .Ffmpeg { log: done.stderr.clone() } }
 }
