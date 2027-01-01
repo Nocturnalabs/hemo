@@ -2,6 +2,16 @@
 
 What each version of hemo added, changed or fixed.
 
+## 0.10.0 - 2027-01-02
+
+### New
+
+- Subtitles can light up the word that is spoken: `hemo.Caption { spoken: .Some(color) }`, with a WebVTT file that has a time for each word (IDEA-003). Without the color, subtitles look the same as before.
+
+### Changed
+
+- The README is shorter and shows two films side by side.
+
 ## 0.9.0 - 2027-01-02
 
 ### New

@@ -20,13 +20,13 @@ Only approved ideas are built.
 - Kriteria selesai: Side Street exports in under half the time; an export without `--draft` stays byte-identical.
 - Selesai di versi: 0.8.0
 
-### IDEA-003: Subtitles that light up word by word (recommended)
-- Status: USULAN
+### IDEA-003: Subtitles that light up word by word
+- Status: SELESAI
 - Masalah: Short vertical videos often highlight the spoken word. WebVTT files can carry a time for each word, which hemo reads past since 0.6.1.
 - Solusi: Keep word times in `Cue`, and add a color for the current word to `Caption`, off by default. Touches `caption.blood`.
 - Dampak / Usaha / Risiko / Skor: 4 / 3 / 2 / 3
 - Kriteria selesai: The right word is colored at a given second; films without the new color stay byte-identical.
-- Selesai di versi: -
+- Selesai di versi: 0.10.0
 
 ### IDEA-004: Rain and snow that stop at roofs and umbrellas
 - Status: USULAN

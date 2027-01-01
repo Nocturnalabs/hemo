@@ -1,7 +1,7 @@
 # State
 
-- Cycle: 5 (2027-01-02, BUG-012 and BUG-014 only; no audit)
-- Version: 0.9.0
+- Cycle: 6 (2027-01-02, mode FEATURE: IDEA-003; no audit)
+- Version: 0.10.0
 
 ## Areas
 
@@ -30,6 +30,7 @@
 - End of cycle 3: 94 tests passed on Windows and Linux, the same 25 lint notes, all seven films byte-identical.
 - End of cycle 4: 97 tests passed on Windows and Linux, the same 25 lint notes, all seven films byte-identical.
 - End of cycle 5: 99 tests passed on Windows and Linux, the same 25 lint notes, all seven films byte-identical.
+- End of cycle 6: 101 tests passed on Windows and Linux, the same 25 lint notes, all seven films byte-identical.
 
 ## Next
 

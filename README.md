@@ -32,7 +32,7 @@ Code goes in, blood flows, MP4 comes out.
 
 | | |
 |---|---|
-| **Age** | 0.9.0, sitting, running and kicking up dust |
+| **Age** | 0.10.0, sitting, running and kicking up dust |
 | **Blood type** | [Blood](https://github.com/anomalyco/blood) 0.0.30 |
 | **Relatives** | Remotion |
 | **Way of life** | Every frame is a function of its number |
